@@ -38,12 +38,12 @@ export function QuotePrint() {
   return <PrintView quote={quote} project={project} client={client} settings={db.settings.documents} />
 }
 
-function PrintView({ quote, project, client, settings }: { quote: Quotation; project: Project; client?: Client; settings: DocumentSettings }) {
+export function PrintView({ quote, project, client, settings, forClient }: { quote: Quotation; project: Project; client?: Client; settings: DocumentSettings; forClient?: boolean }) {
   const blocks = useMemo(() => buildBlocks(quote, project, settings), [quote, project, settings])
   const title = KIND_TITLE[quote.kind]
   return (
     <PrintShell
-      quote={quote} project={project} client={client} settings={settings} title={title} blocks={blocks}
+      quote={quote} project={project} client={client} settings={settings} title={title} blocks={blocks} forClient={forClient}
       cover={<Cover quote={quote} project={project} client={client} settings={settings} title={title} />}
     />
   )

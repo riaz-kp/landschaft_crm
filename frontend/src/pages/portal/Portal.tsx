@@ -5,6 +5,7 @@ import { Icon } from '../../components/Icon'
 
 const AmcReport = lazy(() => import('./AmcReport').then((m) => ({ default: m.AmcReport })))
 const ChecklistForm = lazy(() => import('./ChecklistForm').then((m) => ({ default: m.ChecklistForm })))
+const DocumentPortal = lazy(() => import('./DocumentPortal').then((m) => ({ default: m.DocumentPortal })))
 
 /**
  * Pages a client opens from a link the team sends them — no login, no CRM
@@ -16,6 +17,7 @@ export function Portal() {
       <Routes>
         <Route path="/portal/amc/:token" element={<AmcReport />} />
         <Route path="/portal/checklist/:token" element={<ChecklistForm />} />
+        <Route path="/portal/doc/:token" element={<DocumentPortal />} />
         <Route path="*" element={<PortalFrame><PortalMessage title="Link not found" message="Check the link you were sent, or ask Landschaft for a new one." /></PortalFrame>} />
       </Routes>
     </Suspense>

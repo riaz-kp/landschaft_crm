@@ -1024,6 +1024,7 @@ export const adapter: Api = {
       const record: Task = {
         ...input,
         id: nextId('t'),
+        assignedById: input.assignedById ?? by,
         ...(input.status === 'Done' ? { doneOn: today(), doneBy: by } : { doneNote: undefined }),
       }
       store.update((db) => {
@@ -1047,6 +1048,7 @@ export const adapter: Api = {
         if (assigneeId && handedOver) {
           log(db, { projectId: task.projectId, taskId, kind: 'task-reassigned', byId: by, title: task.title, fromId: task.assigneeId, toId: assigneeId })
           task.assigneeId = assigneeId
+          task.assignedById = by
         }
         if (status) changeStatus(db, task, status, by, doneNote)
         if (handedOver) notifyTask(db, task, by, true)
@@ -1061,6 +1063,7 @@ export const adapter: Api = {
           fromId: task.assigneeId, toId, detail: reason?.trim() || undefined,
         })
         task.assigneeId = toId
+        task.assignedById = by
         notifyTask(db, task, by, true, reason)
       })
     },

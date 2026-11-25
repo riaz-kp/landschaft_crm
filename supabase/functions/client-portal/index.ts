@@ -2,10 +2,11 @@
 //
 //   /portal/amc/<token>        their AMC visit reports — notes, issues, photos, documents
 //   /portal/checklist/<token>  the landscape requirement checklist, to fill in and send
+//   /portal/doc/<token>        a BOQ, quotation or scope proposal as its A4 pages, to read or save as a PDF
 //
 // The token is the secret in the link, set by the team on the maintenance
-// contract (shareToken) or the project (briefToken) and cleared to switch the
-// link off. This function holds the service role, so it hands out only what
+// contract (shareToken), the project (briefToken) or the document (shareToken)
+// and cleared to switch the link off. This function holds the service role, so it hands out only what
 // one link is for: no ids of staff, no money, nothing about other projects.
 //
 // Deployed with verify_jwt off — the people calling it have no login.
@@ -185,6 +186,56 @@ async function saveBrief(token: unknown, answers: unknown) {
   return { submittedAt: data.submittedAt, updatedAt: data.updatedAt }
 }
 
+// ---------------------------------------------------------------- BOQ, quotation or scope proposal
+
+/** Every stored-file reference anywhere in a value: plan images, plant photos. */
+function storedRefs(value: unknown, out: string[] = []): string[] {
+  if (typeof value === 'string') {
+    if (value.startsWith(STORED)) out.push(value)
+  } else if (Array.isArray(value)) {
+    for (const item of value) storedRefs(item, out)
+  } else if (value && typeof value === 'object') {
+    for (const item of Object.values(value)) storedRefs(item, out)
+  }
+  return out
+}
+
+/** The value with each stored-file reference swapped for its signed URL. */
+function withUrls(value: unknown, urls: Map<string, string>): unknown {
+  if (typeof value === 'string') return value.startsWith(STORED) ? urls.get(value) ?? '' : value
+  if (Array.isArray(value)) return value.map((item) => withUrls(item, urls))
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withUrls(item, urls)]))
+  }
+  return value
+}
+
+async function commercialDoc(token: unknown) {
+  const quote = await byToken<Json>('quotations', 'shareToken', token)
+  const project = await record<Json>('projects', quote.projectId)
+  if (!project) throw new Refusal(GONE, 404)
+  const client = await record<Json>('clients', project.clientId)
+  const settings = await record<Json>('settings', 'main')
+  // The document as printed: nothing about who made it, and not the link's own secret.
+  const { shareToken: _token, createdBy: _by, ...shown } = quote
+  const urls = await signAll(storedRefs(shown))
+  return {
+    quote: withUrls(shown, urls),
+    // Only what the printed pages show.
+    project: {
+      id: project.id,
+      code: text(project.code),
+      name: text(project.name),
+      siteLocation: text(project.siteLocation),
+      clientId: project.clientId,
+      services: project.services ?? {},
+    },
+    clientName: text(client?.name),
+    // Company, bank and footer details; the rest of the settings stay in the CRM.
+    documents: settings?.documents ?? null,
+  }
+}
+
 // ---------------------------------------------------------------- serve
 
 async function handle(req: Request): Promise<unknown> {
@@ -196,6 +247,8 @@ async function handle(req: Request): Promise<unknown> {
       return brief(body.token)
     case 'brief-save':
       return saveBrief(body.token, body.answers)
+    case 'document':
+      return commercialDoc(body.token)
     default:
       throw new Refusal('Unknown action.')
   }

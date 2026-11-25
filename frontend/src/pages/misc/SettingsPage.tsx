@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import { useDb } from '../../state/useDb'
 import { usePermissions } from '../../state/permissions'
@@ -8,7 +9,7 @@ import { DESIGN_PHASES, PHASE_LABELS, type Settings, type SlabDue } from '../../
 import { SLAB_DUE_LABELS } from '../../domain/workflow'
 import { DEFAULT_DESIGN_SPLIT, DESIGN_PAYMENT_POINTS } from '../../domain/designPhases'
 import {
-  PageHeader, Section, Field, Checkbox, Badge, ProgressBar, Modal,
+  PageHeader, Section, Field, Checkbox, Badge, ProgressBar, Modal, Tabs,
 } from '../../components/ui'
 import { Icon } from '../../components/Icon'
 import { TimeInput } from '../../components/TimeInput'
@@ -27,6 +28,23 @@ const SPLIT_PRESETS: { label: string; split: Settings['designPaymentSplit'] }[] 
   { label: 'Standard — 50 / 20 / 10 / 10 / 10', split: { ...DEFAULT_DESIGN_SPLIT } },
 ]
 
+type SettingsTab =
+  | 'permissions' | 'hours' | 'design' | 'slabs' | 'ta' | 'reports' | 'skills' | 'maintenance' | 'documents' | 'backup' | 'demo'
+
+const TAB_LABELS: Record<SettingsTab, string> = {
+  permissions: 'Roles & Permissions',
+  hours: 'Working Hours',
+  design: 'Design Payments',
+  slabs: 'Execution Slabs',
+  ta: 'TA',
+  reports: 'Daily Work Report',
+  skills: 'Worker Skills',
+  maintenance: 'Maintenance',
+  documents: 'BOQ & Quotation',
+  backup: 'Backup & Restore',
+  demo: 'Demo Data',
+}
+
 /**
  * Everything the client asked to stay flexible rather than be assumed —
  * the design payment split, TA calculation, and the photo requirement.
@@ -37,6 +55,13 @@ export function SettingsPage() {
   const editable = can('Settings', 'edit')
   const [draft, setDraft] = useState<Settings>(() => structuredClone(db.settings))
   const [saved, setSaved] = useState(false)
+  // Each section is its own tab; ?tab=documents opens one directly and survives a reload.
+  const [params, setParams] = useSearchParams()
+  const tabKeys = (Object.keys(TAB_LABELS) as SettingsTab[])
+    .filter((key) => (key !== 'backup' || editable) && (key !== 'demo' || DEMO_MODE))
+  const asked = params.get('tab') as SettingsTab | null
+  const tab: SettingsTab = asked && tabKeys.includes(asked) ? asked : 'permissions'
+  const setTab = (key: SettingsTab) => setParams(key === 'permissions' ? {} : { tab: key }, { replace: true })
 
   const splitTotal = DESIGN_PHASES.reduce((sum, key) => sum + draft.designPaymentSplit[key], 0)
   const splitOk = splitTotal === 100
@@ -56,6 +81,8 @@ export function SettingsPage() {
     : !slabsOk ? 'the execution slabs must each have a name and total 100%'
     : !stagesOk ? 'the quotation payment stages must total 100%'
     : hoursError ? hoursError.toLowerCase() : null
+  // The tab to fix it on.
+  const problemTab: SettingsTab | null = !splitOk ? 'design' : !slabsOk ? 'slabs' : !stagesOk ? 'documents' : hoursError ? 'hours' : null
   const valid = !problem
 
   const patch = (changes: Partial<Settings>) => {
@@ -83,7 +110,9 @@ export function SettingsPage() {
         actions={!editable && <Badge tone="stone">Read only for your role</Badge>}
       />
 
-      <Section
+      <Tabs<SettingsTab> tabs={tabKeys.map((key) => ({ key, label: TAB_LABELS[key] }))} active={tab} onChange={setTab} />
+
+      {tab === 'permissions' && <Section
         title="Roles & Permissions"
         description="Tick what each role may view, create, edit and delete in every module. Changes apply to everyone with that role once saved."
         className="mb-6"
@@ -95,9 +124,9 @@ export function SettingsPage() {
             disabled={!editable}
           />
         </div>
-      </Section>
+      </Section>}
 
-      <Section
+      {tab === 'hours' && <Section
         title="Working Hours"
         description="The normal working day. Marking someone present in Attendance fills these in as their time in and out — any day can still be changed there."
         className="mb-6"
@@ -133,9 +162,9 @@ export function SettingsPage() {
             </p>
           )}
         </div>
-      </Section>
+      </Section>}
 
-      <Section
+      {tab === 'design' && <Section
         title="Design Payment Structure"
         description="How the design value is split across the five phases. Each phase is collected up front: the concept as the advance once the scope is confirmed, the presentation once the concept is finished, each detailing phase once the one before is finished, and the documentation last. Must total 100%."
         className="mb-6"
@@ -200,9 +229,9 @@ export function SettingsPage() {
             </p>
           )}
         </div>
-      </Section>
+      </Section>}
 
-      <Section
+      {tab === 'slabs' && <Section
         title="Execution Payment Slabs"
         description="The stages Accounts collects an execution project's value in, in order: each slab's name, the point it falls due, and its share. Accounts is told on their bell as soon as a project reaches that point. Must total 100%."
         className="mb-6"
@@ -260,9 +289,9 @@ export function SettingsPage() {
             <p className="mt-2 text-sm text-red-700">Every slab needs a name, and the slabs must total exactly 100% before they can be saved.</p>
           )}
         </div>
-      </Section>
+      </Section>}
 
-      <Section
+      {tab === 'ta' && <Section
         title="TA"
         description="The client's own term, kept as-is. No calculation is assumed until a rate is set."
         className="mb-6"
@@ -293,9 +322,9 @@ export function SettingsPage() {
             </p>
           )}
         </div>
-      </Section>
+      </Section>}
 
-      <Section title="Daily Work Report" className="mb-6">
+      {tab === 'reports' && <Section title="Daily Work Report" className="mb-6">
         <div className="space-y-4 px-5 py-5">
           <Checkbox
             checked={draft.photosMandatory}
@@ -343,11 +372,11 @@ export function SettingsPage() {
             </p>
           </div>
         </div>
-      </Section>
+      </Section>}
 
-      <WorkerSkills editable={editable || can('Employees', 'edit')} />
+      {tab === 'skills' && <WorkerSkills editable={editable || can('Employees', 'edit')} />}
 
-      <Section title="Maintenance" className="mb-6">
+      {tab === 'maintenance' && <Section title="Maintenance" className="mb-6">
         <div className="px-5 py-5">
           <Field label="Free maintenance period" hint="Runs from handover, before any AMC begins.">
             <div className="flex items-center gap-2">
@@ -360,11 +389,13 @@ export function SettingsPage() {
             </div>
           </Field>
         </div>
-      </Section>
+      </Section>}
 
-      <DocumentSettingsSection value={draft.documents} onChange={(documents) => patch({ documents })} disabled={!editable} />
+      {tab === 'documents' && (
+        <DocumentSettingsSection value={draft.documents} onChange={(documents) => patch({ documents })} disabled={!editable} />
+      )}
 
-      {editable && <BackupRestore />}
+      {tab === 'backup' && editable && <BackupRestore />}
 
       {editable && (dirty || saved) && (
         <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 border-t border-stone-200 bg-white/95 backdrop-blur lg:bottom-0 lg:left-64">
@@ -376,6 +407,11 @@ export function SettingsPage() {
             ) : (
               <span className="text-sm text-stone-600">
                 You have unsaved changes{problem && <span className="font-medium text-red-700"> — {problem}</span>}.
+                {problemTab && problemTab !== tab && (
+                  <button type="button" onClick={() => setTab(problemTab)} className="ml-1.5 font-semibold text-brand-700 hover:underline">
+                    Go to {TAB_LABELS[problemTab]}
+                  </button>
+                )}
               </span>
             )}
             <div className="flex gap-2">
@@ -390,8 +426,8 @@ export function SettingsPage() {
         </div>
       )}
 
-      {DEMO_MODE && (
-        <Section title="Demo Data" description="Restore the sample data." className="mt-8">
+      {tab === 'demo' && DEMO_MODE && (
+        <Section title="Demo Data" description="Restore the sample data." className="mb-6">
           <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-5">
             <p className="text-sm text-stone-500">
               Reports you submit and projects you create in the demo are kept in this browser.

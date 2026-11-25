@@ -16,6 +16,7 @@ import { editPath, pdfPath, useQuoteAccess } from './access'
 import { SpecText } from './editors'
 import { CREAM, Card, Num, PaymentCard } from './viewKit'
 import { ScopeView } from './ScopeView'
+import { SendDocButton } from './SendDoc'
 
 /** Opens the document named in the URL as a page that fits any screen. */
 export function QuoteViewPage() {
@@ -56,6 +57,7 @@ function QuoteView({ quote, project, client, settings }: { quote: Quotation; pro
     <div className="mx-auto max-w-4xl space-y-5 pb-16">
       <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex flex-wrap items-center gap-2">
+          <SendDocButton quote={quote} />
           {canEdit(quote.kind) && <Link to={editPath(quote)} className="btn-secondary"><Icon name="edit" className="h-4 w-4" /> Edit</Link>}
           <Link to={pdfPath(quote)} className="btn-primary"><Icon name="doc" className="h-4 w-4" /> PDF view</Link>
         </div>

@@ -492,6 +492,8 @@ export interface Task {
   title: string
   description?: string
   assigneeId: ID
+  /** Who gave the task to its assignee: who made it, or who last handed it over. Older tasks read it from the project history. */
+  assignedById?: ID
   status: TaskStatus
   priority: TaskPriority
   dueDate: string
@@ -766,6 +768,8 @@ export interface Quotation {
   /** A Scope document's own content; see ScopeProposal. */
   scope?: ScopeProposal
   createdBy?: ID
+  /** The secret in the client link (/portal/doc/…) the document is sent on. Cleared to switch the link off. */
+  shareToken?: string
 }
 
 /**
