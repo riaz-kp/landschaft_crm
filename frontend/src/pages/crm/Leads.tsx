@@ -26,7 +26,7 @@ const STATUSES = LEAD_STATUSES
 const SOURCES = LEAD_SOURCES
 
 const STATUS_DOT: Record<LeadStatus, string> = {
-  New: 'bg-sky-500', Contacted: 'bg-stone-400', 'Site Visit': 'bg-amber-500', Scope: 'bg-violet-500', Quoted: 'bg-clay-500', Won: 'bg-brand-500', Lost: 'bg-red-400',
+  New: 'bg-sky-500', Contacted: 'bg-stone-400', 'Site Visit': 'bg-amber-500', Scope: 'bg-violet-500', Quotation: 'bg-clay-500', Won: 'bg-brand-500', Lost: 'bg-red-400',
 }
 
 /** "Architect Firm · Studio Laterite": the source, and who sent the lead when known. */
@@ -115,8 +115,8 @@ export function Leads() {
         <StatTile label="Open Leads" value={open.length} icon="users" tone="blue" />
         <StatTile label="Awaiting Site Visit" value={db.leads.filter((l) => l.status === 'Site Visit').length} icon="pin" tone="amber" />
         <StatTile
-          label="Scope / Quoted" value={db.leads.filter((l) => l.status === 'Scope' || l.status === 'Quoted').length}
-          sub={`${db.leads.filter((l) => l.status === 'Scope').length} scope · ${db.leads.filter((l) => l.status === 'Quoted').length} quoted`}
+          label="Scope / Quotation" value={db.leads.filter((l) => l.status === 'Scope' || l.status === 'Quotation').length}
+          sub={`${db.leads.filter((l) => l.status === 'Scope').length} scope · ${db.leads.filter((l) => l.status === 'Quotation').length} quotation`}
           icon="doc" tone="clay"
         />
         <StatTile label="Win Rate" value={decided ? `${Math.round((won / decided) * 100)}%` : '—'} sub={`${won} won of ${decided} decided`} icon="chart" tone="green" />

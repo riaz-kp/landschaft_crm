@@ -84,7 +84,7 @@ const STATUS_TONES: Record<string, Tone> = {
   // Project statuses
   Planning: 'blue', 'In Progress': 'amber', 'On Hold': 'stone', Completed: 'green',
   // Lead statuses
-  New: 'blue', Contacted: 'stone', 'Site Visit': 'amber', Quoted: 'clay', Won: 'green', Lost: 'red',
+  New: 'blue', Contacted: 'stone', 'Site Visit': 'amber', Quotation: 'clay', Won: 'green', Lost: 'red',
   // Task statuses
   'To Do': 'stone', Review: 'clay', Done: 'green',
   // Money statuses

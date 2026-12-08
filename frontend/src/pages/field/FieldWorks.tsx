@@ -139,7 +139,8 @@ export function FieldReportView() {
   const present = report.attendance.filter((a) => a.present)
   const workerName = (id: string) => db.workers.find((w) => w.id === id)?.name ?? id
   const reviewer = db.employees.find((e) => e.id === report.reviewedBy)?.name
-  const editable = report.date === today() && (report.status === 'Draft' || report.status === 'Sent Back')
+  // Their own report can be changed on its day until it is approved; later only the CEO can.
+  const editable = report.date === today() && report.status !== 'Approved'
 
   return (
     <div className="space-y-4">

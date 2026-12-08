@@ -9,7 +9,7 @@ import {
   PageHeader, Section, StatTile, StatusBadge, Table, EmptyState,
 } from '../../components/ui'
 
-const FUNNEL: LeadStatus[] = ['New', 'Contacted', 'Site Visit', 'Scope', 'Quoted', 'Won']
+const FUNNEL: LeadStatus[] = ['New', 'Contacted', 'Site Visit', 'Scope', 'Quotation', 'Won']
 
 /** Swalih's view — leads and marketing. */
 export function MarketingDashboard() {

@@ -114,16 +114,16 @@ export function ExecutionDashboard() {
           {todaysReports.length === 0 ? (
             <EmptyState title={`No reports filed ${when} yet.`} />
           ) : (
-            <Table head={['Site', 'Foreman', 'Workers', 'Work', 'Status']}>
+            <Table head={['Project', 'Foreman', 'Workers', 'Work', 'Status']}>
               {[...todaysReports].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12).map((report) => {
                 const project = db.projects.find((p) => p.id === report.projectId)
                 return (
                   <tr key={report.id} className="row-hover">
                     <td className="td font-medium text-stone-900">
                       <Link to={`/daily-reports/${report.id}`} className="hover:text-brand-700">
-                        <SiteName name={report.siteLocation} />
+                        {project?.name ?? report.siteLocation}
                       </Link>
-                      <span className="block text-xs text-stone-400">{project?.code}</span>
+                      <span className="block text-xs text-stone-400">{project?.code}{project?.code && ' · '}<SiteName name={report.siteLocation} /></span>
                     </td>
                     <td className="td">{foremanName(report.foremanId)}</td>
                     <td className="td tabular-nums">

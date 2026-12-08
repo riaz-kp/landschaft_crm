@@ -261,7 +261,7 @@ export function WorkerDetail() {
           )}
         >
           {history.length === 0 ? <EmptyState title="No reports yet." icon="doc" /> : (
-            <Table head={['Date', 'Site', 'Foreman', 'In', 'Out', 'Work Done', 'TA', 'Report']}>
+            <Table head={['Date', 'Project', 'Foreman', 'In', 'Out', 'Work Done', 'TA', 'Report']}>
               {history.map((r) => {
                 const entry = r.attendance.find((a) => a.workerId === worker.id)
                 const km = r.ta.find((t) => t.workerId === worker.id)?.distanceKm
@@ -269,7 +269,8 @@ export function WorkerDetail() {
                   <tr key={r.id} className="row-hover">
                     <td className="td whitespace-nowrap font-medium tabular-nums text-stone-900">{formatDate(r.date)}</td>
                     <td className="td">
-                      <Link to={`/projects/${r.projectId}`} className="hover:text-brand-700"><SiteName name={r.siteLocation} /></Link>
+                      <Link to={`/projects/${r.projectId}`} className="font-medium text-stone-900 hover:text-brand-700">{db.projects.find((p) => p.id === r.projectId)?.name ?? '—'}</Link>
+                      <span className="block text-xs text-stone-400"><SiteName name={r.siteLocation} /></span>
                     </td>
                     <td className="td">{foreman(r.foremanId)}</td>
                     <td className="td tabular-nums">{formatTime(entry?.checkIn || r.startTime)}</td>

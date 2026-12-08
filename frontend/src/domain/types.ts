@@ -111,8 +111,8 @@ export interface Worker {
 
 // ---------------------------------------------------------------- CRM
 
-/** The stages a lead moves through. Scope is the design proposal sent; Quoted is the execution quotation sent. */
-export const LEAD_STATUSES = ['New', 'Contacted', 'Site Visit', 'Scope', 'Quoted', 'Won', 'Lost'] as const
+/** The stages a lead moves through. Scope is the design proposal sent; Quotation is the execution quotation sent. */
+export const LEAD_STATUSES = ['New', 'Contacted', 'Site Visit', 'Scope', 'Quotation', 'Won', 'Lost'] as const
 export type LeadStatus = (typeof LEAD_STATUSES)[number]
 
 export const LEAD_SOURCES = ['Instagram', 'Referral', 'Architect Firm', 'Website', 'Walk-in', 'Google', 'Exhibition'] as const
@@ -1192,4 +1192,14 @@ export interface Reminder {
   link?: string
   /** Dates ticked off — one entry per occurrence of a repeating reminder. */
   doneDates: string[]
+}
+
+/** Leads saved before the Quotation stage was renamed from "Quoted" read as Quotation. */
+export function normalizeLead<T extends { status: string }>(lead: T): T {
+  return lead.status === 'Quoted' ? { ...lead, status: 'Quotation' } : lead
+}
+
+/** Comments filed under a lead's old "Quoted" stage read as Quotation. */
+export function normalizeCommentPhase<T extends { subject: string; phase: string }>(comment: T): T {
+  return comment.subject === 'lead' && comment.phase === 'Quoted' ? { ...comment, phase: 'Quotation' } : comment
 }

@@ -5,7 +5,8 @@ import { api } from '../../api/client'
 import { useDb } from '../../state/useDb'
 import { usePermissions } from '../../state/permissions'
 import { formatCurrency, today } from '../../domain/format'
-import { daysOfMonth, indexRegister, indexWorkerReports, resolveDay, totalsFor } from '../../domain/attendance'
+import { daysOfMonth, indexRegister, indexWorkerReports, registerKey, resolveDay, totalsFor } from '../../domain/attendance'
+import { isBlankDraft } from '../../domain/workers'
 import type { Worker } from '../../domain/types'
 import {
   PageHeader, Section, Table, Badge, StatTile, Avatar, Pills, SearchInput, Toolbar, RowActions,
@@ -55,11 +56,27 @@ export function ExecutionWorkers() {
   const onSiteToday = active.filter((w) => todayFor(w.id)?.status === 'Present' || todayFor(w.id)?.status === 'Half Day')
   const reportCount = (id: string) => db.reports.filter((r) => r.attendance.some((a) => a.workerId === id && a.present)).length
 
+  // The Execution and AMC foremen run the crews. They are staff with a login, so they are
+  // kept on Employees; they are listed here too, alongside the workers they lead.
+  const foremen = db.employees
+    .filter((e) => e.role === 'foreman')
+    .sort((a, b) => (a.department ?? '').localeCompare(b.department ?? '') || a.name.localeCompare(b.name))
+  const foremanToday = (id: string) => {
+    const filed = db.reports.filter((r) => r.foremanId === id && r.date === today() && !isBlankDraft(r))
+    if (filed.length) return { sites: filed.map((r) => r.projectId) }
+    const marked = register.get(registerKey('employee', id, today()))
+    return marked ? { status: marked.status } : undefined
+  }
+  const foremanSites = (id: string) => db.siteAssignments
+    .filter((a) => a.foremanId === id)
+    .map((a) => db.projects.find((p) => p.id === a.projectId))
+    .filter((p) => p && p.status !== 'Completed')
+
   return (
     <div>
       <PageHeader
         title="Execution Workers"
-        subtitle="Site labour. Workers do not log in — foremen record them on the daily report. Open a worker for their attendance, sites and work history."
+        subtitle="The Execution and AMC foremen, and the site labour they lead. Workers do not log in — foremen record them on the daily report. Open a worker for their attendance, sites and work history."
         actions={can('Employees', 'create') && (
           <button onClick={() => setEditing('new')} className="btn-primary">
             <Icon name="plus" className="h-4 w-4" /> Add worker
@@ -98,7 +115,42 @@ export function ExecutionWorkers() {
         </div>
       </Toolbar>
 
-      <Section>
+      {foremen.length > 0 && filter !== 'inactive' && !skill && (
+        <Section title="Foremen" description={`${foremen.length} — Execution and AMC. Staff with a login: open one for their profile, attendance and pay.`} className="mb-6">
+          <Table head={['Foreman', 'Team', 'Phone', 'Today', 'Sites', '']}>
+            {foremen.filter((f) => !q || [f.name, f.phone, f.department].some((v) => (v ?? '').toLowerCase().includes(q))).map((f) => {
+              const day = foremanToday(f.id)
+              const sites = foremanSites(f.id)
+              return (
+                <tr key={f.id} className="row-hover">
+                  <td className="td">
+                    <Link to={`/employees/${f.id}`} className="flex items-center gap-2.5">
+                      <Avatar name={f.name} size="sm" src={f.photo} />
+                      <span className="font-medium text-stone-900 hover:text-brand-700">{f.name}</span>
+                    </Link>
+                  </td>
+                  <td className="td"><Badge tone={f.department === 'AMC' ? 'violet' : 'blue'}>{f.department === 'AMC' ? 'AMC' : 'Execution'}</Badge></td>
+                  <td className="td"><ContactNumbers phone={f.phone} whatsapp={f.whatsapp} /></td>
+                  <td className="td">
+                    {day?.sites
+                      ? <Badge tone="green"><SiteName name={siteName(day.sites[0])} />{day.sites.length > 1 && ` +${day.sites.length - 1}`}</Badge>
+                      : day?.status ? <Badge tone={day.status === 'Leave' ? 'violet' : day.status === 'Absent' ? 'red' : 'green'}>{day.status}</Badge>
+                      : <span className="text-stone-400">—</span>}
+                  </td>
+                  <td className="td text-sm text-stone-600">
+                    {sites.length ? sites.map((p) => p!.name).join(', ') : <span className="text-stone-400">—</span>}
+                  </td>
+                  <td className="td">
+                    <Link to={`/employees/${f.id}`} className="text-sm font-semibold text-brand-700">Open</Link>
+                  </td>
+                </tr>
+              )
+            })}
+          </Table>
+        </Section>
+      )}
+
+      <Section title={foremen.length > 0 ? 'Workers' : undefined}>
         {workers.length === 0 ? (
           <EmptyState title="No workers match these filters." icon="hardhat" />
         ) : (

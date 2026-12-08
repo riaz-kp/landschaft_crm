@@ -109,7 +109,9 @@ export interface Api {
   }
   reports: {
     /** Returns the foreman's existing draft for the site, or creates one. */
+    /** Today's report for a foreman and site: the stored one, or a new blank one that is only stored once something is saved. */
     draftFor(projectId: ID, foremanId: ID, date: string): DailyWorkReport
+    /** Stores the report, adding it if it is new. */
     save(report: DailyWorkReport): void
     /** Submits, raising issue alerts for anything other than "Nothing". */
     submit(reportId: ID, foremanId: ID): void
