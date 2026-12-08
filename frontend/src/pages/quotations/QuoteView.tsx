@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { partyOf } from '../../domain/party'
 import { Link, useParams } from 'react-router-dom'
 import { useDb } from '../../state/useDb'
 import { Icon } from '../../components/Icon'
@@ -27,7 +28,7 @@ export function QuoteViewPage() {
   if (!quote || !project) {
     return <EmptyState title="Document not found." hint="It may have been deleted." icon="doc" />
   }
-  const client = db.clients.find((c) => c.id === project.clientId)
+  const client = partyOf(db, project)
   if (quote.kind === 'Scope') return <ScopeView quote={quote} project={project} client={client} settings={db.settings.documents} />
   return <QuoteView quote={quote} project={project} client={client} settings={db.settings.documents} />
 }

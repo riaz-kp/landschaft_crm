@@ -12,6 +12,7 @@ import { mapsUrl } from '../../components/MapPicker'
 import { escapeHtml, pinIcon } from '../../components/mapPins'
 import { SearchSelect } from '../../components/SearchSelect'
 import { clientOptions, employeeOptions } from '../../components/pickerOptions'
+import { isConfirmed } from '../../domain/projectInfo'
 
 type Service = 'design' | 'execution' | 'amc'
 type ColourBy = 'status' | 'service'
@@ -55,7 +56,8 @@ export function ProjectsMap() {
 
   const q = query.trim().toLowerCase()
   const filtered = useMemo(() => db.projects.filter((p) =>
-    (services.size === 0 || [...services].some((s) => p.services[s]))
+    isConfirmed(p)
+    && (services.size === 0 || [...services].some((s) => p.services[s]))
     && (statuses.size === 0 || statuses.has(p.status))
     && (!managerId || p.projectManagerId === managerId)
     && (!clientId || p.clientId === clientId)

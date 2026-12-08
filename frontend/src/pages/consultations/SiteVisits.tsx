@@ -22,9 +22,11 @@ import { PinField } from '../../components/PinField'
 import { directionsUrl } from '../../components/mapLinks'
 import { clientSite, mapLinkLine, visitPlace } from '../../domain/places'
 import { clientOptions, employeeOptions, leadOptions } from '../../components/pickerOptions'
+import { DiaryMap, type DiaryItem } from './DiaryMap'
 
 const STATUSES: SiteVisitStatus[] = ['Scheduled', 'Completed', 'Cancelled']
 type Filter = 'upcoming' | 'mine' | 'past' | 'all'
+type View = 'list' | 'map'
 
 /**
  * Visits to leads' and clients' sites. One person leads each visit and others
@@ -40,6 +42,8 @@ export function SiteVisits() {
   const [editing, setEditing] = useState<SiteVisit | 'new' | null>(null)
   const [deleting, setDeleting] = useState<SiteVisit | null>(null)
   const [reminding, setReminding] = useState<SiteVisit | null>(null)
+  // The list, or the visits on a map with my location and a route through them.
+  const [view, setView] = useState<View>('list')
 
   const subject = (v: SiteVisit) => visitSubject(v, db.leads, db.clients)
   const staffName = (id: string) => db.employees.find((e) => e.id === id)?.name ?? '—'
@@ -71,6 +75,15 @@ export function SiteVisits() {
 
   const upcoming = db.siteVisits.filter(isUpcoming)
   const mine = upcoming.filter((v) => isOnVisit(v, user.id))
+  const mapItems: DiaryItem[] = shownVisits.filter((v) => v.status !== 'Cancelled').map((v) => {
+    const place = visitPlace(v, db.projects)
+    const people = visitPeople(v)
+    return {
+      id: v.id, kind: 'visit', date: v.date, time: v.time, title: subject(v), done: v.status === 'Completed',
+      sub: `${staffName(v.assignedTo)}${people.length > 1 ? ` + ${people.length - 1}` : ''} · ${v.location}`,
+      place, missing: place ? undefined : 'not pinned — edit the visit to pin it',
+    }
+  })
 
   return (
     <div>
@@ -102,10 +115,33 @@ export function SiteVisits() {
         />
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <SearchInput value={query} onChange={setQuery} placeholder="Search visits or people…" className="min-w-0 flex-1 lg:w-72 lg:flex-none" />
-          {sortControl}
+          {view === 'list' && sortControl}
+          <div className="flex shrink-0 gap-1 rounded-xl bg-stone-100 p-1" role="group" aria-label="View">
+            {([['list', 'List', 'list'], ['map', 'Map', 'map']] as const).map(([key, label, icon]) => (
+              <button
+                key={key} type="button" onClick={() => setView(key)} aria-pressed={view === key}
+                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[13px] font-medium transition sm:text-sm ${
+                  view === key ? 'bg-white text-brand-800 shadow-sm' : 'text-stone-500 hover:text-stone-800'
+                }`}
+              >
+                <Icon name={icon} className="h-4 w-4" /> {label}
+              </button>
+            ))}
+          </div>
         </div>
       </Toolbar>
 
+      {view === 'map' ? (
+        <Section>
+          <DiaryMap
+            items={mapItems} filtered week={[today(), addDays(today(), 6)]}
+            onOpen={(item) => {
+              const visit = db.siteVisits.find((v) => v.id === item.id)
+              if (visit && can('Site Visits', 'edit')) setEditing(visit)
+            }}
+          />
+        </Section>
+      ) : (
       <Section>
         {visits.length === 0 ? (
           <EmptyState title={filter === 'mine' ? 'You are not on any upcoming visit.' : 'No site visits here.'} icon="pin" />
@@ -170,6 +206,7 @@ export function SiteVisits() {
           </Table>
         )}
       </Section>
+      )}
 
       {editing && <SiteVisitFormModal visit={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
       {reminding && <RemindTeamModal visit={reminding} onClose={() => setReminding(null)} />}

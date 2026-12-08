@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from '../../api/client'
 import { useDb } from '../../state/useDb'
+import { useSession } from '../../state/session'
 import type { ID } from '../../domain/types'
 import { Avatar, Badge } from '../../components/ui'
 import { Icon } from '../../components/Icon'
@@ -17,6 +18,7 @@ const LEAD = 'lead:'
  */
 export function ClientPicker({ value, onChange }: { value: ID; onChange: (clientId: ID) => void }) {
   const db = useDb()
+  const { user } = useSession()
   const [adding, setAdding] = useState<string | null>(null)
   const projectCount = (id: ID) => db.projects.filter((p) => p.clientId === id).length
 
@@ -34,7 +36,7 @@ export function ClientPicker({ value, onChange }: { value: ID; onChange: (client
       }
     }),
     ...db.leads
-      .filter((l) => !l.clientId && ['Won', 'Quoted'].includes(l.status))
+      .filter((l) => !l.clientId && ['Won', 'Quoted', 'Scope'].includes(l.status))
       .map((l) => ({
         value: LEAD + l.id,
         label: l.name,
@@ -50,7 +52,7 @@ export function ClientPicker({ value, onChange }: { value: ID; onChange: (client
     <>
       <SearchSelect
         value={value}
-        onChange={(v) => onChange(v.startsWith(LEAD) ? api.leads.convert(v.slice(LEAD.length)).id : v)}
+        onChange={(v) => onChange(v.startsWith(LEAD) ? api.leads.convert(v.slice(LEAD.length), user.id).id : v)}
         options={options}
         placeholder="Choose a client…"
         searchPlaceholder="Search clients by name, phone or place"

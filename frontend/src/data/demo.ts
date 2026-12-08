@@ -47,6 +47,7 @@ function fromSeed(seed: Seed): DbShape {
     chatReads: {},
     clientBriefs: seed.clientBriefs,
     materials: seed.materials,
+    comments: seed.comments,
     settings: seed.settings,
   })
 }

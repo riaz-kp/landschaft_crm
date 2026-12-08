@@ -48,9 +48,15 @@ export function onDiaries(list: Consultation[], hostIds: ID[], employees: Employ
   return list.filter((c) => hostsOf(c, employees).some((id) => hostIds.includes(id)))
 }
 
-/** Consultation hours. */
-export const DAY_START = 9 * 60
-export const DAY_END = 18 * 60
+/**
+ * The diary runs the whole day, so a consultation or visit can be booked at
+ * any hour. Working hours are where it opens, where a new booking's first free
+ * slot is looked for, and what "Week Booked" measures against.
+ */
+export const DAY_START = 0
+export const DAY_END = 24 * 60
+export const WORK_START = 9 * 60
+export const WORK_END = 18 * 60
 export const SLOT_MINUTES = 30
 export const DURATIONS = [30, 45, 60, 90] as const
 
@@ -87,12 +93,20 @@ export function findClash(
   })
 }
 
-/** The earliest start on `date` that neither clashes nor runs past the end of the day. */
+/**
+ * The earliest start on `date` that neither clashes nor runs past midnight:
+ * within working hours first, then later in the evening, then early morning.
+ */
 export function firstFreeSlot(existing: Consultation[], date: string, durationMins: number): string | undefined {
-  return slotTimes().find(
+  const slots = slotTimes()
+  const ordered = [...slots.filter((t) => toMinutes(t) >= WORK_START), ...slots.filter((t) => toMinutes(t) < WORK_START)]
+  return ordered.find(
     (start) => toMinutes(start) + durationMins <= DAY_END && !findClash(existing, date, start, durationMins),
   )
 }
+
+/** Whether a time is outside working hours, for shading the diary. */
+export const offHours = (minutes: number) => minutes < WORK_START || minutes >= WORK_END
 
 /** Who the consultation is with — the client, the lead, or the team members and others in an internal meeting. */
 export function partyName(c: Consultation, clients: Client[], leads: Lead[], employees: Employee[] = []): string {

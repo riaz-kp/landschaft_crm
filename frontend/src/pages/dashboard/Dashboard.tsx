@@ -5,6 +5,7 @@ import { DesignDashboard } from './DesignDashboard'
 import { OverviewDashboard } from './OverviewDashboard'
 import { AccountsDashboard } from './AccountsDashboard'
 import { MarketingDashboard } from './MarketingDashboard'
+import { SelfAttendanceCard } from '../../components/SelfAttendance'
 
 function ForRole() {
   const { roleKey } = useSession()
@@ -27,8 +28,11 @@ function ForRole() {
 
 /** Each role lands on the dashboard that matches what they actually run, filtered by the chosen time window. */
 export function Dashboard() {
+  const { roleKey } = useSession()
   return (
     <PeriodProvider>
+      {/* Everyone on the staff marks their own day; the super admin account is not a person on the register. */}
+      {roleKey !== 'super_admin' && <SelfAttendanceCard className="mb-5" />}
       <ForRole />
     </PeriodProvider>
   )

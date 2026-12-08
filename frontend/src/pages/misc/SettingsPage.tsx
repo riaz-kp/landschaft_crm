@@ -14,7 +14,7 @@ import {
 import { Icon } from '../../components/Icon'
 import { TimeInput } from '../../components/TimeInput'
 import { workerSkills } from '../../domain/workers'
-import { formatDuration, minutesBetween } from '../../domain/format'
+import { formatCurrency, formatDuration, minutesBetween } from '../../domain/format'
 import { DEMO_MODE } from '../../lib/supabase'
 import { resetDemo } from '../../data/demo'
 import { useSession } from '../../state/session'
@@ -22,6 +22,7 @@ import {
   collectionLabel, downloadBackup, makeBackup, readBackup, restoreBackup, restorePlan, type BackupFile,
 } from '../../data/backup'
 import { formatDateLong } from '../../domain/format'
+import { taAmount, taRuleText } from '../../domain/ta'
 
 /** The company's standard design payment structure. */
 const SPLIT_PRESETS: { label: string; split: Settings['designPaymentSplit'] }[] = [
@@ -293,32 +294,48 @@ export function SettingsPage() {
 
       {tab === 'ta' && <Section
         title="TA"
-        description="The client's own term, kept as-is. No calculation is assumed until a rate is set."
+        description="Travel allowance for the execution workers and foremen, from the km the foreman records on each daily report. It is added to their pay."
         className="mb-6"
       >
         <div className="space-y-4 px-5 py-5">
           <Checkbox
             checked={draft.taEnabled}
             disabled={!editable}
-            label="Calculate a TA amount from the recorded distance"
+            label="Pay TA on the recorded distance"
             onChange={(taEnabled) => patch({ taEnabled })}
           />
           {draft.taEnabled && (
-            <Field label="Rate per km" hint="Applied to the distance each foreman records per worker.">
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-stone-500">₹</span>
-                <input
-                  type="number" min={0} disabled={!editable} value={draft.taRatePerKm}
-                  onChange={(e) => patch({ taRatePerKm: Math.max(0, Number(e.target.value)) })}
-                  className="input w-32"
-                />
-                <span className="text-sm text-stone-500">per km</span>
-              </div>
-            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Rate per km" hint="For each km past the free distance.">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-stone-500">₹</span>
+                  <input
+                    type="number" min={0} step={0.5} disabled={!editable} value={draft.taRatePerKm}
+                    onChange={(e) => patch({ taRatePerKm: Math.max(0, Number(e.target.value)) })}
+                    className="input w-32"
+                  />
+                  <span className="text-sm text-stone-500">per km</span>
+                </div>
+              </Field>
+              <Field label="Free distance a day" hint="TA starts after this many km in a day. 0 pays from the first km.">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number" min={0} disabled={!editable} value={draft.taFreeKm}
+                    onChange={(e) => patch({ taFreeKm: Math.max(0, Number(e.target.value)) })}
+                    className="input w-32"
+                  />
+                  <span className="text-sm text-stone-500">km</span>
+                </div>
+              </Field>
+              <p className="rounded-xl bg-stone-50 px-3 py-2.5 text-sm text-stone-600 sm:col-span-2">
+                {taRuleText(draft)}. A worker who travels 45 km in a day gets {formatCurrency(taAmount(45, draft))}; 25 km gets {formatCurrency(taAmount(25, draft))}.
+                Two sites on one day count as one day's distance. It shows on the worker's Wages tab, the weekly attendance report and the foreman's Pay screen.
+              </p>
+            </div>
           )}
           {!draft.taEnabled && (
             <p className="text-sm text-stone-500">
-              Foremen still record distance per worker; the system simply does not price it.
+              Foremen still record distance; no TA is worked out or added to pay.
             </p>
           )}
         </div>
@@ -326,12 +343,7 @@ export function SettingsPage() {
 
       {tab === 'reports' && <Section title="Daily Work Report" className="mb-6">
         <div className="space-y-4 px-5 py-5">
-          <Checkbox
-            checked={draft.photosMandatory}
-            disabled={!editable}
-            label="Require a morning and an evening site photo before a report can be submitted"
-            onChange={(photosMandatory) => patch({ photosMandatory })}
-          />
+          <p className="text-sm text-stone-500">Nothing on the report is required: a foreman can submit with whatever they have, and the Execution PM sends it back if something is missing.</p>
           <div className="rounded-xl border border-stone-200 bg-stone-50/60 p-4">
             <p className="label">Photo compression</p>
             <p className="mt-1 text-xs text-stone-500">

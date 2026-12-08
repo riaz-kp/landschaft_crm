@@ -3,7 +3,7 @@ import type {
   CalendarEvent, ChatMessage, Clarification, Client, Consultation, DailyWorkReport,
   DocumentRecord, Employee, ID, Issue, Lead, MaintenanceRecord, Payment, PaymentFollowUp,
   PaymentRequest, Project, Quotation, Settings, SiteAssignment, SiteVisit, AttendanceEntry,
-  Task, Worker, ProjectMessage, PayRecord, Reminder, ProjectLogEntry, ClientBrief, Material,
+  Task, Worker, ProjectMessage, PayRecord, Reminder, ProjectLogEntry, ClientBrief, Material, Comment,
 } from '../domain/types'
 
 export interface DbShape {
@@ -39,6 +39,8 @@ export interface DbShape {
   clientBriefs: ClientBrief[]
   /** Materials added by hand to the library (the Materials page also lists those found on BOQs and quotations). */
   materials: Material[]
+  /** Comments on leads and tasks, each under the stage it was written in. */
+  comments: Comment[]
   settings: Settings
 }
 
@@ -50,7 +52,7 @@ export function emptyDb(): DbShape {
     tasks: [], reports: [], issues: [], quotations: [], paymentRequests: [], payments: [], maintenance: [],
     documents: [], calendarEvents: [], clarifications: [], chatMessages: [], followUps: [], consultations: [],
     attendance: [], projectMessages: [], payRecords: [], reminders: [], projectLog: [], chatReads: {},
-    clientBriefs: [], materials: [], settings: defaultSettings(),
+    clientBriefs: [], materials: [], comments: [], settings: defaultSettings(),
   }
 }
 

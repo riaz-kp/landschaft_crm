@@ -11,6 +11,7 @@ import {
   PageHeader, Section, StatusBadge, SiteName, Table, EmptyState, StatTile, Badge,
 } from '../../components/ui'
 import { ProgressCell } from '../../components/ProjectProgress'
+import { isConfirmed } from '../../domain/projectInfo'
 
 type Key = 'hardscape' | 'softscape' | 'mep'
 
@@ -36,7 +37,7 @@ export function ExecutionPhasePage({ phase }: { phase: Key }) {
     { key: 'status', label: 'Status', value: (p) => p.status },
   ])
   const projects = sort(db.projects.filter(
-    (p) => p.services.execution && p.execution[phase].enabled,
+    (p) => isConfirmed(p) && p.services.execution && p.execution[phase].enabled,
   ))
   const average = projects.length
     ? Math.round(projects.reduce((s, p) => s + p.execution[phase].progress, 0) / projects.length)

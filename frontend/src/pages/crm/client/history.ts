@@ -94,7 +94,7 @@ export function clientHistory(db: DbShape, clientId: ID): HistoryItem[] {
       id: `r-${report.id}`, date: report.date, department: 'Execution', icon: 'hammer',
       title: `Daily site report — ${workers} worker${workers === 1 ? '' : 's'}`,
       detail: report.workDone.filter((w) => w.trim()).join('; '),
-      to: `/execution/reports/${report.id}`,
+      to: `/daily-reports/${report.id}`,
     })
   }
 

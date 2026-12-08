@@ -18,6 +18,7 @@ import { formatCurrency, formatDate, today } from '../../domain/format'
 import { MEP_LABELS, MEP_SERVICES, PHASE_LABELS, TASK_STATUS_LABELS, type PhaseKey, type Task, type TaskStatus } from '../../domain/types'
 import { clientDocProgress } from '../../domain/clientDocs'
 import { formatArea } from '../../domain/projectInfo'
+import { partyOf } from '../../domain/party'
 import {
   PageHeader, Section, StatusBadge, SiteName, Table, EmptyState, Badge, ProgressBar, Tabs, RowActions, Pills, Modal,
 } from '../../components/ui'
@@ -69,7 +70,9 @@ export function ProjectDetail() {
     return <EmptyState title="Project not found." hint="It may have been removed." />
   }
 
-  const client = db.clients.find((c) => c.id === project.clientId)
+  // An enquiry not yet won has no client: its lead stands in.
+  const client = partyOf(db, project)
+  const lead = project.leadId ? db.leads.find((l) => l.id === project.leadId) : undefined
   const manager = db.employees.find((e) => e.id === project.projectManagerId)
   const progress = computeProgress(project)
   const tasks = db.tasks.filter((t) => t.projectId === project.id)
@@ -128,7 +131,8 @@ export function ProjectDetail() {
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
             <span className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono text-xs font-semibold tracking-wide text-stone-700">{project.code}</span>
             <span className="text-stone-300">·</span>
-            {client ? <Link to={`/crm/clients/${client.id}`} className="hover:text-brand-700">{client.name}</Link> : <span>—</span>}
+            {client?.id ? <Link to={`/crm/clients/${client.id}`} className="hover:text-brand-700">{client.name}</Link>
+              : client ? <Link to={`/crm/leads?open=${client.leadId}`} className="hover:text-brand-700">{client.name} (lead)</Link> : <span>—</span>}
             <span className="text-stone-300">·</span>
             <span><SiteName name={project.siteLocation} /></span>
           </span>
@@ -143,6 +147,17 @@ export function ProjectDetail() {
           </div>
         }
       />
+
+      {project.enquiry && (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <Icon name="alert" className="h-5 w-5 shrink-0 text-amber-600" />
+          <p className="min-w-0 flex-1">
+            <strong>Enquiry, not confirmed yet.</strong> Opened from {lead ? <>the lead <strong>{lead.name}</strong></> : 'a lead'} for its {project.services.design ? 'scope' : 'quotation'}.
+            It stays out of Projects, the dashboards and the reports until the lead is won — mark the lead Won, or the client accepts the {project.services.design ? 'scope' : 'quotation'}.
+          </p>
+          {lead && <Link to={`/crm/leads?open=${lead.id}`} className="btn-secondary py-1.5 text-xs">Open lead</Link>}
+        </div>
+      )}
 
       <Tabs<Tab> tabs={tabs} active={tab} onChange={setTab} />
 
@@ -162,9 +177,9 @@ export function ProjectDetail() {
                 ['Project Code', <span key="code" className="font-mono tracking-wide">{project.code}</span>],
                 ['Project Type', project.category ?? <span key="t" className="text-stone-400">Not set</span>],
                 ['Positioning', project.positioning ?? <span key="pos" className="text-stone-400">Not set</span>],
-                ['Client', client
+                ['Client', client?.id
                   ? <Link key="c" to={`/crm/clients/${client.id}`} className="text-brand-700 hover:text-brand-800">{client.name}</Link>
-                  : '—'],
+                  : client ? <Link key="c" to={`/crm/leads?open=${client.leadId}`} className="text-brand-700 hover:text-brand-800">{client.name} <span className="text-stone-400">(lead)</span></Link> : '—'],
                 ['Site Location', <SiteName key="s" name={project.siteLocation} />],
                 ['Project Manager', manager?.name ?? '—'],
                 ['Services', projectType(project)],
@@ -457,7 +472,7 @@ export function ProjectDetail() {
                     </div>
                     <div className="flex items-center gap-2">
                       <StatusBadge status={report.status} />
-                      <Link to={`/execution/reports/${report.id}`} className="text-sm font-semibold text-brand-700">
+                      <Link to={`/daily-reports/${report.id}`} className="text-sm font-semibold text-brand-700">
                         Open
                       </Link>
                     </div>

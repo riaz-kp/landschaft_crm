@@ -100,6 +100,8 @@ export const COLLECTIONS: CollectionSpec[] = [
   list('clientBriefs', 'client_briefs'),
   // The materials library. Added after the first release, so it may not exist on every database yet.
   { ...list('materials', 'materials'), optional: true },
+  // Comments on leads and tasks, added in December 2026.
+  { ...list('comments', 'comments'), optional: true },
   {
     key: 'chatReads',
     table: 'chat_reads',

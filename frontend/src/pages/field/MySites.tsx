@@ -9,6 +9,7 @@ import { SiteName, StatusBadge } from '../../components/ui'
 import { Icon } from '../../components/Icon'
 import { FieldCard } from '../../shells/FieldShell'
 import { SiteMap } from './SiteMap'
+import { SelfAttendanceCard } from '../../components/SelfAttendance'
 
 /**
  * Step one of the foreman flow: MY SITES → SELECT SITE → DAILY WORK REPORT.
@@ -34,6 +35,8 @@ export function MySites() {
       <p className="mt-1 text-sm text-stone-500">
         Select a site to file today's work report — {formatDateLong(today())}
       </p>
+
+      <SelfAttendanceCard className="mt-4" />
 
       <div className="mt-5 space-y-3">
         {sites.map((site) => {

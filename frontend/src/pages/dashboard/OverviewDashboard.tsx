@@ -14,6 +14,7 @@ import {
   PageHeader, Section, StatTile, StatusBadge, EmptyState, Badge, ProgressBar, Avatar, SiteName,
 } from '../../components/ui'
 import { Icon } from '../../components/Icon'
+import { isConfirmed } from '../../domain/projectInfo'
 
 type Accent = 'design' | 'execution' | 'amc'
 
@@ -92,7 +93,7 @@ export function OverviewDashboard() {
   // ------------------------------------------------ company
   const openLeads = db.leads.filter((l) => !['Won', 'Lost'].includes(l.status))
   const newLeads = db.leads.filter((l) => inPeriod(l.createdAt))
-  const started = db.projects.filter((p) => inPeriod(p.startDate))
+  const started = db.projects.filter((p) => isConfirmed(p) && inPeriod(p.startDate))
   const newBusiness = started.reduce((sum, p) => sum + p.value, 0)
   const paymentsIn = db.payments.filter((p) => inPeriod(p.date))
   const received = paymentsIn.reduce((sum, p) => sum + p.amount, 0)
@@ -100,7 +101,7 @@ export function OverviewDashboard() {
   const pendingRequests = db.paymentRequests.filter((r) => r.status === 'Pending')
 
   // ------------------------------------------------ design
-  const designProjects = db.projects.filter((p) => p.services.design && p.status !== 'Completed')
+  const designProjects = db.projects.filter((p) => isConfirmed(p) && p.services.design && p.status !== 'Completed')
   const designIds = new Set(designProjects.map((p) => p.id))
   const designAvg = designProjects.length
     ? Math.round(designProjects.reduce((s, p) => s + (computeProgress(p).design?.overall ?? 0), 0) / designProjects.length)
@@ -112,7 +113,7 @@ export function OverviewDashboard() {
   const designClarifications = db.clarifications.filter((c) => c.department === 'Design' && c.status === 'Open')
 
   // ------------------------------------------------ execution
-  const executionProjects = db.projects.filter((p) => p.services.execution && p.status !== 'Completed')
+  const executionProjects = db.projects.filter((p) => isConfirmed(p) && p.services.execution && p.status !== 'Completed')
   const periodReports = db.reports.filter((r) => inPeriod(r.date))
   const filed = periodReports.filter((r) => r.status !== 'Draft')
   const pendingReports = db.reports.filter((r) => r.status === 'Submitted')
@@ -210,8 +211,8 @@ export function OverviewDashboard() {
           to="/execution" linkLabel="Open execution"
           metrics={[
             { label: 'Active Sites', value: pad2(executionProjects.length), to: '/execution' },
-            { label: period === 'today' ? "Today's Reports" : 'Reports Filed', value: period === 'today' ? `${pad2(filed.length)}/${pad2(executionProjects.length)}` : pad2(filed.length), to: '/execution/reports' },
-            { label: 'Pending Review', value: pad2(pendingReports.length), alert: pendingReports.length > 0, to: '/execution/reports' },
+            { label: period === 'today' ? "Today's Reports" : 'Reports Filed', value: period === 'today' ? `${pad2(filed.length)}/${pad2(executionProjects.length)}` : pad2(filed.length), to: '/daily-reports' },
+            { label: 'Pending Review', value: pad2(pendingReports.length), alert: pendingReports.length > 0, to: '/daily-reports' },
             { label: period === 'today' ? 'Workers Today' : 'Worker-Days', value: pad2(workerDays), to: '/employees/attendance' },
           ]}
           listTitle="Sites"
@@ -330,7 +331,7 @@ export function OverviewDashboard() {
               })}
               {pendingReports.length > 0 && (
                 <li>
-                  <Link to="/execution/reports" className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-stone-50">
+                  <Link to="/daily-reports" className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-stone-50">
                     <span className="text-sm font-medium text-stone-800">Daily reports to review</span>
                     <Badge tone="amber">{pendingReports.length}</Badge>
                   </Link>

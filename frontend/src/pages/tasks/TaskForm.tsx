@@ -13,6 +13,7 @@ import { employeeOptions, projectOptions } from '../../components/pickerOptions'
 import { Icon } from '../../components/Icon'
 import { taskAssignerId, taskHistory } from '../projects/history'
 import { TaskHistoryList } from '../projects/ProjectHistory'
+import { PhaseComments } from '../../components/PhaseComments'
 
 export const TASK_STATUSES: TaskStatus[] = ['To Do', 'In Progress', 'Review', 'Done']
 export const TASK_PRIORITIES: TaskPriority[] = ['High', 'Medium', 'Low']
@@ -468,6 +469,15 @@ export function TaskDrawer({
             <p className="mt-1 whitespace-pre-line text-sm text-stone-700">{task.doneNote || <span className="text-stone-400">No done note.</span>}</p>
           </div>
         )}
+
+        <div>
+          <p className="label mb-2">Daily updates</p>
+          <PhaseComments
+            subject="task" subjectId={task.id} phases={TASK_STATUSES} current={task.status}
+            label={(s) => TASK_STATUS_LABELS[s as TaskStatus] ?? s}
+            placeholder={task.assigneeId === user.id ? 'What got done today, and what is next?' : 'Add a note on this task…'}
+          />
+        </div>
 
         {history.length > 0 && (
           <div>

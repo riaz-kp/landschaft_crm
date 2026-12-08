@@ -16,8 +16,10 @@ export function DailyWorkReports() {
   const [filter, setFilter] = useState<ReportStatus | 'All'>('All')
 
   const foremanName = (id: string) => db.employees.find((e) => e.id === id)?.name ?? '—'
+  const projectName = (r: DailyWorkReport) => db.projects.find((p) => p.id === r.projectId)?.name ?? r.siteLocation
   const { sort, control: sortControl } = useSort<DailyWorkReport>('daily-reports', [
     { key: 'date', label: 'Date', value: (r) => r.date, dir: 'desc' },
+    { key: 'project', label: 'Project', value: projectName },
     { key: 'site', label: 'Site', value: (r) => r.siteLocation },
     { key: 'foreman', label: 'Foreman', value: (r) => foremanName(r.foremanId) },
     { key: 'workers', label: 'Workers', value: (r) => r.attendance.filter((a) => a.present).length, dir: 'desc' },
@@ -34,7 +36,7 @@ export function DailyWorkReports() {
     <div>
       <PageHeader
         title="Daily Work Reports"
-        subtitle="Reports filed by site foremen. Approve before they count toward progress."
+        subtitle={<>Reports filed by site foremen. Approve before they count toward progress. Their photos are under <Link to="/daily-reports/photos" className="font-semibold text-brand-700 hover:text-brand-800">Site Photos</Link>.</>}
       />
 
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -84,7 +86,7 @@ export function DailyWorkReports() {
         {reports.length === 0 ? (
           <EmptyState title="No reports match this filter." />
         ) : (
-          <Table head={['Date', 'Site', 'Foreman', 'Workers', 'Hours', 'Work', 'Issues', 'Status', '']}>
+          <Table head={['Date', 'Project', 'Foreman', 'Workers', 'Hours', 'Work', 'Issues', 'Status', '']}>
             {reports.map((report) => {
               const project = db.projects.find((p) => p.id === report.projectId)
               const issueCount = report.issues.filter(
@@ -94,8 +96,12 @@ export function DailyWorkReports() {
                 <tr key={report.id} className="row-hover">
                   <td className="td tabular-nums font-medium text-stone-900">{formatDate(report.date)}</td>
                   <td className="td">
-                    <SiteName name={report.siteLocation} />
-                    <span className="block text-xs text-stone-400">{project?.code}</span>
+                    {project ? (
+                      <Link to={`/projects/${project.id}?tab=reports`} className="font-medium text-stone-900 hover:text-brand-700">{project.name}</Link>
+                    ) : <span className="text-stone-400">Project removed</span>}
+                    <span className="block text-xs text-stone-500">
+                      <span className="font-mono">{project?.code}</span>{project?.code && ' · '}<SiteName name={report.siteLocation} />
+                    </span>
                   </td>
                   <td className="td">{foremanName(report.foremanId)}</td>
                   <td className="td tabular-nums">{report.attendance.filter((a) => a.present).length}</td>
@@ -111,9 +117,12 @@ export function DailyWorkReports() {
                   <td className="td">
                     {issueCount > 0 ? <Badge tone="red">{issueCount}</Badge> : <span className="text-stone-300">—</span>}
                   </td>
-                  <td className="td"><StatusBadge status={report.status} /></td>
                   <td className="td">
-                    <Link to={`/execution/reports/${report.id}`} className="text-sm font-semibold text-brand-700">
+                    <StatusBadge status={report.status} />
+                    {report.photos.length > 0 && <span className="mt-1 block text-xs text-stone-400">{report.photos.length} photo{report.photos.length === 1 ? '' : 's'}</span>}
+                  </td>
+                  <td className="td">
+                    <Link to={`/daily-reports/${report.id}`} className="text-sm font-semibold text-brand-700">
                       {report.status === 'Submitted' ? 'Review' : 'Open'}
                     </Link>
                   </td>

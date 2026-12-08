@@ -67,8 +67,8 @@ export function scopeApproved(project: Project, quotations: Quotation[]): boolea
     || quotations.some((q) => q.projectId === project.id && q.kind === 'Scope' && q.status === 'Accepted')
 }
 
-/** The client accepted the execution quotation: ticked on its checklist, or the quotation marked Accepted. */
+/** The client accepted the execution quotation: ticked on the Workflow tab or its checklist, or the quotation marked Accepted. */
 export function quotationApproved(project: Project, quotations: Quotation[]): boolean {
-  return Boolean(project.checklist?.['qt.accepted']?.done)
+  return Boolean(project.workflow?.quotationApproved?.done || project.checklist?.['qt.accepted']?.done)
     || quotations.some((q) => q.projectId === project.id && q.kind === 'Quotation' && q.status === 'Accepted')
 }

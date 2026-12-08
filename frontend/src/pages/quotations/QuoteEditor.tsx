@@ -1,4 +1,5 @@
 import { DocNumberField } from './DocNumber'
+import { partyOf } from '../../domain/party'
 import { useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/client'
@@ -48,7 +49,7 @@ function QuoteEditor({ initial }: { initial: Quotation }) {
   const [deleting, setDeleting] = useState(false)
 
   const project = db.projects.find((p) => p.id === draft.projectId)!
-  const client = db.clients.find((c) => c.id === draft.clientId)
+  const client = partyOf(db, project)
   const priced = isPriced(draft.kind)
   const plans = showsPlans(draft.kind, project.services)
   const locked = draft.status === 'Accepted'

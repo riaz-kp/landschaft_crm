@@ -119,7 +119,7 @@ export function projectHistory(db: DbShape, projectId: ID, seesMoney: boolean): 
     items.push({
       id: `r-${report.id}`, date: report.date, kind: 'site', icon: 'hammer', byId: report.foremanId,
       title: `Daily site report — ${workers} worker${workers === 1 ? '' : 's'} · ${report.status}`,
-      detail: report.workDone.filter((w) => w.trim()).join('; '), to: `/execution/reports/${report.id}`,
+      detail: report.workDone.filter((w) => w.trim()).join('; '), to: `/daily-reports/${report.id}`,
     })
   }
 

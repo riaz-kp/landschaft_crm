@@ -9,7 +9,7 @@ import { remindLabel, visitPeople, visitSubject } from '../../domain/siteVisits'
 import { clientSite, consultationPlace, visitPlace } from '../../domain/places'
 import { addDays, formatDate, formatDateLong, formatTime, timeRange, today } from '../../domain/format'
 import {
-  DAY_END, DAY_START, DURATIONS, SLOT_MINUTES, consultants, endOf, findClash, firstFreeSlot, hostsOf, layoutLanes, onDiaries, onDiary,
+  DAY_END, DAY_START, DURATIONS, SLOT_MINUTES, WORK_END, WORK_START, offHours, consultants, endOf, findClash, firstFreeSlot, hostsOf, layoutLanes, onDiaries, onDiary,
   partyName, slotTimes, toMinutes,
 } from '../../domain/consultations'
 import type { Consultation, LatLng, SiteVisit } from '../../domain/types'
@@ -45,7 +45,7 @@ type Draft = { date: string; start: string; hostId?: string }
 /** A site visit takes up an hour on the diary; the visit itself has no set length. */
 const VISIT_MINS = 60
 
-/** A visit with a time inside diary hours sits on the grid; the rest go in the "any time" row. */
+/** A visit with a time sits on the grid; the rest go in the "any time" row. */
 const onGrid = (v: SiteVisit) => Boolean(v.time) && toMinutes(v.time!) >= DAY_START && toMinutes(v.time!) < DAY_END
 
 /**
@@ -60,6 +60,12 @@ export function Consultations() {
   const { user, roleKey } = useSession()
   const { canView } = usePermissions()
   const [weekStart, setWeekStart] = useState(currentWeekStart)
+  // The diary opens at 8 AM; the night hours are a scroll away. Once per grid, so it stays where it was scrolled.
+  const gridRef = (node: HTMLDivElement | null) => {
+    if (!node || node.dataset.opened) return
+    node.scrollTop = (WORK_START - 60 - DAY_START) * PX_PER_MIN
+    node.dataset.opened = '1'
+  }
   const [booking, setBooking] = useState<Draft | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [visitId, setVisitId] = useState<string | null>(null)
@@ -88,7 +94,8 @@ export function Consultations() {
   const todays = upcoming.filter((c) => c.date === today())
   const thisWeek = scheduled.filter((c) => c.date >= days[0] && c.date <= addDays(weekStart, 6))
   const bookedMinutes = thisWeek.reduce((s, c) => s + c.durationMins, 0)
-  const capacity = 6 * (DAY_END - DAY_START)
+  // Measured against working hours, though anything can be booked outside them.
+  const capacity = 6 * (WORK_END - WORK_START)
 
   const name = (c: Consultation) => partyName(c, db.clients, db.leads, db.employees)
   const staffName = (id: string) => db.employees.find((e) => e.id === id)?.name ?? '—'
@@ -231,14 +238,15 @@ export function Consultations() {
               </button>
             ))}
           </div>
-          <div className="scroll-x">
+          {/* The whole day scrolls; it opens at the start of the working day. */}
+          <div ref={gridRef} className="scroll-x max-h-[70vh] overflow-y-auto">
             <div className="flex md:min-w-[720px]">
               {/* Hour labels */}
               <div className="w-14 shrink-0 border-r border-stone-100">
-                <div className="h-10" />
-                {anyTime && <div className="flex h-8 items-center justify-end border-b border-stone-100 pr-2 text-[10px] font-semibold uppercase text-stone-400">Any time</div>}
+                <div className="sticky top-0 z-20 h-10 bg-white" />
+                {anyTime && <div className="sticky top-10 z-20 flex h-8 items-center justify-end border-b border-stone-100 bg-white pr-2 text-[10px] font-semibold uppercase text-stone-400">Any time</div>}
                 {Array.from({ length: (DAY_END - DAY_START) / 60 }, (_, i) => DAY_START + i * 60).map((m) => (
-                  <div key={m} style={{ height: 60 * PX_PER_MIN }} className="pr-2 text-right text-[11px] tabular-nums text-stone-400">
+                  <div key={m} style={{ height: 60 * PX_PER_MIN }} className={`pr-2 text-right text-[11px] tabular-nums ${offHours(m) ? 'text-stone-300' : 'text-stone-400'}`}>
                     {formatTime(`${String(m / 60).padStart(2, '0')}:00`).replace(':00 ', ' ')}
                   </div>
                 ))}
@@ -259,12 +267,12 @@ export function Consultations() {
                 const isToday = date === today()
                 return (
                   <div key={date} className={`${date === focusDay ? '' : 'hidden md:block'} min-w-0 flex-1 border-r border-stone-100 last:border-r-0`}>
-                    <div className={`flex h-10 flex-col items-center justify-center border-b border-stone-200 text-xs ${isToday ? 'bg-brand-50 font-bold text-brand-800' : 'font-semibold text-stone-500'}`}>
+                    <div className={`sticky top-0 z-10 flex h-10 flex-col items-center justify-center border-b border-stone-200 text-xs ${isToday ? 'bg-brand-50 font-bold text-brand-800' : 'bg-white font-semibold text-stone-500'}`}>
                       <span>{new Date(date + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short' })}</span>
                       <span className="tabular-nums">{formatDate(date).slice(0, 5)}</span>
                     </div>
                     {anyTime && (
-                      <div className="flex h-8 items-center gap-1 overflow-hidden border-b border-stone-100 px-1">
+                      <div className="sticky top-10 z-10 flex h-8 items-center gap-1 overflow-hidden border-b border-stone-100 bg-white px-1">
                         {loose.slice(0, 1).map((v) => (
                           <button
                             key={v.id}
@@ -283,6 +291,7 @@ export function Consultations() {
                     <div className="relative" style={{ height: (DAY_END - DAY_START) * PX_PER_MIN }}>
                       {slotTimes().map((start) => {
                         const pastSlot = date < today()
+                        const after = offHours(toMinutes(start))
                         return (
                           <button
                             key={start}
@@ -290,7 +299,7 @@ export function Consultations() {
                             disabled={pastSlot}
                             onClick={() => setBooking({ date, start, hostId: hostId === 'all' ? undefined : hostId })}
                             style={{ height: SLOT_MINUTES * PX_PER_MIN }}
-                            className={`block w-full border-b border-dashed border-stone-100 ${pastSlot ? 'cursor-default bg-stone-50/60' : 'hover:bg-brand-50'}`}
+                            className={`block w-full border-b border-dashed border-stone-100 ${pastSlot ? 'cursor-default bg-stone-50/60' : after ? 'bg-stone-50/70 hover:bg-brand-50' : 'hover:bg-brand-50'}`}
                             aria-label={`Book ${formatDate(date)} at ${start}`}
                           />
                         )
@@ -536,7 +545,7 @@ function BookingModal({ draft, onClose }: { draft: Draft; onClose: () => void })
     if (!form.purpose.trim()) return setError('Say what the consultation is about.')
     if (form.date < today()) return setError('Pick today or a later date.')
     if (isSunday(form.date)) return setError('Sunday is the weekly off — pick another day.')
-    if (overruns) return setError('That runs past 6:00 PM. Pick an earlier time or a shorter slot.')
+    if (overruns) return setError('That runs past midnight. Pick an earlier time or a shorter slot.')
     if (hosts.length && !form.hostIds.length) return setError('Tick who the consultation is with.')
     if (clash) return setError(`Clashes with "${clash.purpose}" on ${clashWith || 'the diary'} (${timeRange(clash.start, endOf(clash))}).`)
     if (form.party === 'Client' && !form.clientId) return setError('Pick the client.')
@@ -614,7 +623,7 @@ function BookingModal({ draft, onClose }: { draft: Draft; onClose: () => void })
           <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
             {clash
               ? <>Taken{clashWith && <> for {clashWith}</>}: <strong>{clash.purpose}</strong> runs {timeRange(clash.start, endOf(clash))}.</>
-              : 'This slot runs past 6:00 PM.'}
+              : 'This slot runs past midnight.'}
           </p>
         )}
 
@@ -842,7 +851,7 @@ function PostponeModal({
     if (date < today()) return setError('Pick today or a later date.')
     if (isSunday(date)) return setError('Sunday is the weekly off — pick another day.')
     if (date === c.date && start === c.start) return setError('Pick a different date or time.')
-    if (overruns) return setError('That runs past 6:00 PM. Pick an earlier time.')
+    if (overruns) return setError('That runs past midnight. Pick an earlier time.')
     if (clash) return setError(`Clashes with "${clash.purpose}" (${timeRange(clash.start, endOf(clash))}).`)
     if (!reason.trim()) return setError('Say why it is being postponed — the other side will ask.')
     api.consultations.postpone(c.id, date, start, reason.trim(), byId)

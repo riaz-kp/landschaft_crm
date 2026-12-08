@@ -16,12 +16,13 @@ import { TimeInput } from '../../components/TimeInput'
 import { Icon } from '../../components/Icon'
 import { directionsUrl } from '../../components/mapLinks'
 import { ProgressBar, SiteName, StatusBadge } from '../../components/ui'
+import { taAmount, taRuleText } from '../../domain/ta'
 
 function FormSection({
   n, id, title, hint, done, optional, aside, children,
 }: {
   n: number; id: string; title: string; hint?: string
-  /** A required step that is filled in shows a tick instead of its number. */
+  /** A section that is filled in shows a tick instead of its number. */
   done?: boolean
   optional?: boolean
   aside?: React.ReactNode
@@ -108,15 +109,14 @@ export function DailyWorkReportForm() {
   const timingClash = Boolean(draft.startTime && draft.endTime && regularMinutes === 0)
   const adjusted = presentWorkers.filter((a) => a.checkIn || a.checkOut).length
 
-  // The required steps, in form order, for the progress card and submit bar.
+  // The main sections, in form order, for the progress card and submit bar. None of them is
+  // required: a report can go in with whatever the foreman has, and the PM sends it back if needed.
+  const photosDone = PHOTO_SESSIONS.every((s) => draft.photos.some((p) => p.session === s))
   const steps = [
     { id: 'workers', label: 'Workers', done: totalPresent > 0 },
     { id: 'timing', label: 'Timing', done: regularMinutes > 0 },
     { id: 'work', label: 'Work done', done: draft.workDone.some((w) => w.trim()) },
-    ...(settings.photosMandatory ? [{
-      id: 'photos', label: 'Photos',
-      done: PHOTO_SESSIONS.every((s) => draft.photos.some((p) => p.session === s)),
-    }] : []),
+    { id: 'photos', label: 'Photos', done: photosDone },
   ]
   const doneCount = steps.filter((s) => s.done).length
   const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -157,16 +157,8 @@ export function DailyWorkReportForm() {
   const workerName = (id: string) => db.workers.find((w) => w.id === id)?.name ?? id
 
   const submit = () => {
-    if (totalPresent === 0) return fail('Select at least one worker who was present.', 'workers')
-    if (!draft.startTime || !draft.endTime) return fail('Enter the work start and end time.', 'timing')
-    if (regularMinutes === 0) return fail('The end time must be after the start time.', 'timing')
-    if (!draft.workDone.some((w) => w.trim())) return fail('Record at least one item of work done.', 'work')
-    if (settings.photosMandatory && !draft.photos.some((p) => p.session === 'Morning')) {
-      return fail('Add the morning site photo before submitting.', 'photos')
-    }
-    if (settings.photosMandatory && !draft.photos.some((p) => p.session === 'Evening')) {
-      return fail('Add the evening site photo before submitting.', 'photos')
-    }
+    // Nothing is required. Only times that cannot be right are stopped: an end before the start.
+    if (timingClash) return fail('The end time must be after the start time — fix it or clear one of them.', 'timing')
     setError(null)
     api.reports.submit(draft.id, user.id)
     navigate('/field/submitted/' + draft.id)
@@ -216,7 +208,7 @@ export function DailyWorkReportForm() {
         {!locked && (
           <div className="mt-4 rounded-xl bg-stone-50 p-3">
             <div className="mb-2 flex items-center justify-between text-xs">
-              <span className="font-semibold text-stone-700">{doneCount} of {steps.length} required steps done</span>
+              <span className="font-semibold text-stone-700">{doneCount} of {steps.length} sections filled in · none required</span>
               <span className="text-stone-400">Saves as you go</span>
             </div>
             <ProgressBar value={(doneCount / steps.length) * 100} size="sm" />
@@ -347,13 +339,27 @@ export function DailyWorkReportForm() {
       <FormSection
         n={6} id="ta" title="TA" optional
         hint={settings.taEnabled
-          ? `Distance is recorded per worker. Configured rate: ₹${settings.taRatePerKm}/km.`
-          : 'Distance is recorded per worker. The rate is not configured, so no amount is calculated.'}
+          ? `Km travelled for the day, yours and each worker's. ${taRuleText(settings)}.`
+          : 'Km travelled for the day, yours and each worker\'s. TA is switched off in Settings, so no amount is worked out.'}
       >
-        {totalPresent === 0 ? (
-          <p className="text-sm text-stone-400">Select the workers present first.</p>
-        ) : (
-          <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200">
+        <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200">
+            <li className="flex items-center gap-3 bg-stone-50/60 px-3 py-2">
+              <span className="min-w-0 flex-1 truncate text-sm text-stone-800">{user.name} <span className="text-xs text-stone-400">(you, foreman)</span></span>
+              <span className="flex shrink-0 items-center gap-1.5">
+                <input
+                  type="number" min={0} inputMode="decimal" value={draft.foremanKm || ''} placeholder="0" disabled={locked}
+                  onChange={(e) => patch({ foremanKm: Number(e.target.value) || undefined })}
+                  className="input w-20 py-1 text-right"
+                  aria-label="Your distance"
+                />
+                <span className="text-sm text-stone-500">km</span>
+              </span>
+              {settings.taEnabled && (
+                <span className="w-16 shrink-0 text-right text-sm font-medium tabular-nums">
+                  ₹{taAmount(draft.foremanKm ?? 0, settings).toLocaleString('en-IN')}
+                </span>
+              )}
+            </li>
             {presentWorkers.map((entry) => {
               const km = draft.ta.find((t) => t.workerId === entry.workerId)?.distanceKm ?? 0
               return (
@@ -370,14 +376,14 @@ export function DailyWorkReportForm() {
                   </span>
                   {settings.taEnabled && (
                     <span className="w-16 shrink-0 text-right text-sm font-medium tabular-nums">
-                      ₹{(km * settings.taRatePerKm).toLocaleString('en-IN')}
+                      ₹{taAmount(km, settings).toLocaleString('en-IN')}
                     </span>
                   )}
                 </li>
               )
             })}
-          </ul>
-        )}
+        </ul>
+        {totalPresent === 0 && <p className="mt-2 text-xs text-stone-400">Workers show here once they are ticked present.</p>}
       </FormSection>
 
       <FormSection
@@ -444,11 +450,9 @@ export function DailyWorkReportForm() {
 
       <FormSection
         n={8} id="photos" title="Site Photos"
-        done={settings.photosMandatory ? PHOTO_SESSIONS.every((s) => draft.photos.some((p) => p.session === s)) : undefined}
-        optional={!settings.photosMandatory}
-        hint={settings.photosMandatory
-          ? 'Photograph the site twice a day — in the morning before work starts and in the evening when it ends. Both are required.'
-          : 'Photograph the site in the morning before work starts and in the evening when it ends.'}
+        done={photosDone}
+        optional
+        hint="Photograph the site in the morning before work starts and in the evening when it ends. The report can go in without them."
       >
         <div className="space-y-4">
           {PHOTO_SESSIONS.map((session) => {
@@ -463,7 +467,7 @@ export function DailyWorkReportForm() {
                   </p>
                   {count > 0
                     ? <span className="flex items-center gap-1 text-xs font-semibold text-brand-700"><Icon name="check" className="h-3.5 w-3.5" /> {count} added</span>
-                    : <span className="text-xs font-medium text-amber-700">{settings.photosMandatory ? 'Required' : 'Not added'}</span>}
+                    : <span className="text-xs font-medium text-stone-400">Not added</span>}
                 </div>
                 <PhotoGrid photos={draft.photos} session={session} onChange={(photos) => patch({ photos })} disabled={locked} />
               </div>
@@ -494,8 +498,8 @@ export function DailyWorkReportForm() {
           <div className="flex items-center gap-3">
             <span className="min-w-0 flex-1 text-xs text-stone-500">
               {doneCount === steps.length
-                ? <span className="font-semibold text-brand-700">Ready to submit</span>
-                : <>{steps.length - doneCount} step{steps.length - doneCount === 1 ? '' : 's'} left: {steps.filter((s) => !s.done).map((s) => s.label).join(', ')}</>}
+                ? <span className="font-semibold text-brand-700">All filled in</span>
+                : <>Not filled in: {steps.filter((s) => !s.done).map((s) => s.label).join(', ')}. You can still submit.</>}
             </span>
             <button onClick={submit} className="btn-primary shrink-0 px-5 py-3">
               Submit report

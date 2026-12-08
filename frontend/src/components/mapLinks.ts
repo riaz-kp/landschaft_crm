@@ -101,3 +101,40 @@ export function parseMapLink(input: string): ParsedMapLink | undefined {
   if (q?.trim()) return { query: q.trim() }
   return undefined
 }
+
+/**
+ * Directions through several stops in order, in Google Maps. Without an
+ * origin the route starts wherever the phone is. Google takes up to nine
+ * stops between the start and the last one.
+ */
+export function routeUrl(stops: LatLng[], origin?: LatLng): string {
+  const pt = (p: LatLng) => `${p.lat},${p.lng}`
+  const params = new URLSearchParams({ api: '1', travelmode: 'driving', destination: pt(stops[stops.length - 1]) })
+  if (origin) params.set('origin', pt(origin))
+  if (stops.length > 1) params.set('waypoints', stops.slice(0, -1).map(pt).join('|'))
+  return `https://www.google.com/maps/dir/?${params}`
+}
+
+/** Straight-line distance in km, for ordering stops and a rough total. */
+export function kmBetween(a: LatLng, b: LatLng): number {
+  const rad = (d: number) => (d * Math.PI) / 180
+  const dLat = rad(b.lat - a.lat)
+  const dLng = rad(b.lng - a.lng)
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2
+  return 6371 * 2 * Math.asin(Math.sqrt(h))
+}
+
+/** The stops in the order that visits the nearest one next, from the start. */
+export function nearestFirst<T>(stops: T[], at: (s: T) => LatLng, start?: LatLng): T[] {
+  const left = [...stops]
+  const out: T[] = []
+  let here = start ?? (left[0] && at(left[0]))
+  while (left.length) {
+    let best = 0
+    for (let i = 1; i < left.length; i++) if (kmBetween(here!, at(left[i])) < kmBetween(here!, at(left[best]))) best = i
+    const [next] = left.splice(best, 1)
+    out.push(next)
+    here = at(next)
+  }
+  return out
+}

@@ -5,7 +5,7 @@ import type {
   DocumentRecord, Employee, Issue, Lead, MaintenanceRecord, Payment, PaymentFollowUp,
   MaintenanceVisit, PaymentRequest, Phase, PhotoSession, Project, Quotation, ReportPhoto, Settings, SiteAssignment,
   SiteVisit, StaffAttendanceStatus, Task, Worker, ProjectMessage, PayRecord, Reminder,
-  ClientDocKey, ClientDocTick, ProjectLogEntry, ClientBrief, Material,
+  ClientDocKey, ClientDocTick, ProjectLogEntry, ClientBrief, Material, Comment,
 } from '../domain/types'
 import { placeholderSitePhoto } from './photos'
 import { seedQuotations } from './quotes'
@@ -87,11 +87,19 @@ export const leads: Lead[] = [
   { id: 'l1', name: 'ABC Holdings', phone: '+91 94470 30001', email: 'contact@abcholdings.in', location: 'Thiruvananthapuram', source: 'Referral', status: 'Won', ownerId: 'e10', requirement: 'Residence landscape design for a new villa', createdAt: '2026-03-28', clientId: 'c1' },
   { id: 'l2', name: 'XYZ Estates', phone: '+91 94470 30002', location: 'Kochi', source: 'Website', status: 'Won', ownerId: 'e10', requirement: 'Villa landscape execution, design already done in-house', createdAt: '2026-04-18', clientId: 'c2' },
   { id: 'l3', name: 'DEF Resorts', phone: '+91 94470 30003', location: 'Kovalam', source: 'Exhibition', status: 'Won', ownerId: 'e1', requirement: 'Full resort landscape — design and execution', createdAt: '2026-05-05', clientId: 'c3' },
-  { id: 'l4', name: 'Suresh Menon', phone: '+91 94470 30006', location: 'Kollam', source: 'Instagram', status: 'Quoted', ownerId: 'e10', requirement: 'Terrace garden, approx 1200 sq ft', createdAt: '2026-08-02' },
-  { id: 'l5', name: 'Lakeview Villas', phone: '+91 94470 30007', whatsapp: '+91 99610 40007', email: 'info@lakeview.in', location: 'Alappuzha', source: 'Google', status: 'Site Visit', ownerId: 'e10', requirement: 'Common area landscaping for 18 villas', createdAt: '2026-08-11' },
-  { id: 'l6', name: 'Fathima Beevi', phone: '+91 94470 30008', whatsapp: '+91 94470 30008', location: 'Malappuram', source: 'Referral', status: 'Contacted', ownerId: 'e10', requirement: 'Front yard redesign with water feature', createdAt: '2026-08-19' },
+  { id: 'l4', name: 'Suresh Menon', phone: '+91 94470 30006', location: 'Kollam', coords: { lat: 8.8932, lng: 76.6141 }, source: 'Instagram', status: 'Quoted', ownerId: 'e10', requirement: 'Terrace garden, approx 1200 sq ft', createdAt: '2026-08-02' },
+  { id: 'l5', name: 'Lakeview Villas', phone: '+91 94470 30007', whatsapp: '+91 99610 40007', email: 'info@lakeview.in', location: 'Alappuzha', coords: { lat: 9.4981, lng: 76.3388 }, source: 'Google', status: 'Site Visit', ownerId: 'e10', requirement: 'Common area landscaping for 18 villas', createdAt: '2026-08-11' },
+  { id: 'l6', name: 'Fathima Beevi', phone: '+91 94470 30008', whatsapp: '+91 94470 30008', location: 'Malappuram', source: 'Architect Firm', sourceDetail: 'Studio Laterite, Kozhikode', status: 'Scope', ownerId: 'e10', requirement: 'Front yard redesign with water feature', createdAt: '2026-08-19' },
   { id: 'l7', name: 'Cyber Park Facility', phone: '+91 94470 30009', email: 'facility@cyberpark.in', location: 'Kozhikode', source: 'Website', status: 'New', ownerId: 'e10', requirement: 'Campus softscape AMC enquiry', createdAt: '2026-08-26' },
   { id: 'l8', name: 'Hotel Sea Pearl', phone: '+91 94470 30010', location: 'Varkala', source: 'Walk-in', status: 'Lost', ownerId: 'e10', requirement: 'Poolside landscaping — went with another vendor', createdAt: '2026-07-14' },
+]
+
+/** A few comments, so the lead and task panels show how the daily updates read. */
+export const comments: Comment[] = [
+  { id: 'cm1', subject: 'lead', subjectId: 'l5', phase: 'Contacted', authorId: 'e10', text: 'Spoke to the association secretary; they want one design for all 18 villas.', at: `${addDays(today(), -9)}T11:20` },
+  { id: 'cm2', subject: 'lead', subjectId: 'l5', phase: 'Site Visit', authorId: 'e2', text: 'Visit fixed with the secretary. Bring the drainage kit.', at: `${addDays(today(), -1)}T16:05` },
+  { id: 'cm3', subject: 'task', subjectId: 't1', phase: 'In Progress', authorId: 'e4', text: 'Two of five views rendered; waiting on the pergola finish from the client.', at: `${addDays(today(), -1)}T18:10` },
+  { id: 'cm4', subject: 'task', subjectId: 't4', phase: 'In Progress', authorId: 'e7', text: 'About 60% of the deck laid. Granite for the coping arrives tomorrow.', at: `${today()}T17:40` },
 ]
 
 export const siteVisits: SiteVisit[] = [

@@ -14,6 +14,7 @@ import { Checkbox, Modal, Pills, StatTile } from '../../components/ui'
 import { Icon } from '../../components/Icon'
 import { WeekPicker, weekLabel, weekOf } from '../../components/WeekPicker'
 import { RUPEES, excelDate, exportWorkbook, sheet } from '../../components/excel'
+import { taEarned } from '../../domain/ta'
 
 type Who = 'all' | PersonKind
 
@@ -32,13 +33,16 @@ export interface WeekPerson {
   sites: string[]
   /** What the days worked are worth: the day rate, or the month's salary spread over its working days. */
   earned: number
+  /** TA earned from the km on the week's daily reports (0 while TA is off), and the km behind it. */
+  taEarned: number
+  taKm: number
   /** Everything paid out in the week, by type. */
   paid: Record<PayType, number>
   /** Salary or wages paid in the week for the month(s) the week falls in — set against what the week earned. */
   wagesForWeek: number
   /** Salary or wages paid in the week for an earlier month, such as last month's salary. Listed, not set against the week. */
   paidForEarlier: number
-  /** Earned, less this period's salary or wages paid, advances and deductions — the same rule as the monthly pay summary. */
+  /** Earned (with TA earned), less this period's salary or wages paid, advances and deductions — the same rule as the monthly pay summary. */
   net: number
   payments: PayRecord[]
 }
@@ -95,16 +99,21 @@ export function weeklyAttendanceData(db: DbShape, week: DateRange, who: Who): We
       .filter((r) => (r.type === 'Salary' || r.type === 'Wages') && r.period && !weekMonths.has(r.period))
       .reduce((s, r) => s + r.amount, 0)
     const wagesForWeek = paid.Salary + paid.Wages - paidForEarlier
+    const ta = taEarned(db.reports, person.kind, person.id, week.from, week.to, db.settings)
+    // With TA on, travel still owed joins the net, as on the monthly pay summary.
+    const taOwed = db.settings.taEnabled ? ta.amount - paid.TA : 0
     return {
       ...person,
       days,
+      taEarned: ta.amount,
+      taKm: ta.km,
       totals: totalsFor(days, holidays),
       sites: [...new Set(days.flatMap(({ day }) => day?.projectIds ?? []).map(siteName))].filter(Boolean),
       earned,
       paid,
       wagesForWeek,
       paidForEarlier,
-      net: earned - wagesForWeek - paid.Advance - paid.Deduction,
+      net: earned - wagesForWeek - paid.Advance - paid.Deduction + taOwed,
       payments,
     }
   })
@@ -140,6 +149,7 @@ async function exportWeeklyAttendance(db: DbShape, people: WeekPerson[], week: D
     { label: 'Overtime hours', value: sum((p) => p.totals.ot) },
     ...(withPay ? [
       { label: 'Earned this week', amount: sum((p) => p.earned) },
+      ...(db.settings.taEnabled ? [{ label: 'TA earned this week (from the daily reports)', amount: sum((p) => p.taEarned) }] : []),
       { label: 'Salary and wages paid for this period', amount: sum((p) => p.wagesForWeek) },
       { label: 'Advances', amount: sum((p) => p.paid.Advance) }, { label: 'Deductions', amount: sum((p) => p.paid.Deduction) },
       { label: 'TA paid', amount: sum((p) => p.paid.TA) }, { label: 'Bonus paid', amount: sum((p) => p.paid.Bonus) },
@@ -210,6 +220,10 @@ async function exportWeeklyAttendance(db: DbShape, people: WeekPerson[], week: D
           { header: 'Days worked', value: (p) => p.totals.days, width: 12 },
           { header: 'OT hours', value: (p) => p.totals.ot, width: 9 },
           { header: 'Earned (₹)', value: (p) => p.earned, width: 12, format: RUPEES },
+          ...(db.settings.taEnabled ? [
+            { header: 'TA km', value: (p: WeekPerson) => p.taKm || undefined, width: 8 },
+            { header: 'TA earned (₹)', value: (p: WeekPerson) => p.taEarned, width: 13, format: RUPEES },
+          ] : []),
           { header: 'Salary / wages paid (₹)', value: (p) => p.wagesForWeek, width: 20, format: RUPEES },
           { header: 'Advances (₹)', value: (p) => p.paid.Advance, width: 13, format: RUPEES },
           { header: 'Deductions (₹)', value: (p) => p.paid.Deduction, width: 14, format: RUPEES },
@@ -334,6 +348,7 @@ export function WeeklyAttendanceReportModal({ onClose, initialWho = 'all' }: { o
           Sheets: Summary, Attendance (P / H / L / A for each day of the week), Daily Detail (times, overtime, site)
           {pay && ', Payout and Payments'}. Workers' days come from the register, or from the foremen's daily reports where the register is blank.
           {pay && ' Earned is the day rate per day worked, or the monthly salary spread over the month’s working days. Net payable is earned less the salary or wages, advances and deductions paid in the week; pay for an earlier month, such as last month’s salary, is listed separately and not set against the week.'}
+          {pay && db.settings.taEnabled && ' TA earned from the km on the week’s daily reports is added to net payable, less TA paid in the week.'}
         </p>
       </div>
     </Modal>

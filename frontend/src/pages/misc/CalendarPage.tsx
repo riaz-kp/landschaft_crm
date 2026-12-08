@@ -10,6 +10,7 @@ import { ReminderModal } from '../../components/ReminderModal'
 import { allOccurrences } from '../../domain/amc'
 import { PageHeader, Section, EmptyState } from '../../components/ui'
 import { Icon } from '../../components/Icon'
+import { isConfirmed } from '../../domain/projectInfo'
 
 /** Everything that lands on the calendar, drawn from its own records. */
 const TYPES = ['Reminder', 'Site Visit', 'Task Due', 'Deadline', 'Meeting', 'AMC Visit', 'Consultation', 'Project Due'] as const
@@ -96,7 +97,7 @@ export function CalendarPage() {
       id: c.id, title: `Consultation · ${c.purpose} — ${partyName(c, db.clients, db.leads, db.employees)}`, date: c.date, time: c.start,
       type: 'Consultation', people: consultationPeople(c, db.employees), to: '/consultations',
     })),
-    ...db.projects.filter((p) => p.status !== 'Completed').map((p): CalEvent => ({
+    ...db.projects.filter((p) => isConfirmed(p) && p.status !== 'Completed').map((p): CalEvent => ({
       id: `due-${p.id}`, title: `${p.name} due`, date: p.expectedCompletion, type: 'Project Due',
       people: [p.projectManagerId], to: `/projects/${p.id}`,
     })),

@@ -88,6 +88,8 @@ export interface AttendanceEntry {
   checkOut?: string
   /** Overtime in hours, recorded separately from the working day. */
   otHours?: number
+  /** Set when the person marked the day themselves (check in / check out), rather than a manager. */
+  selfMarked?: boolean
 }
 
 /** Site labour. Workers do not log in — foremen record them. */
@@ -109,7 +111,12 @@ export interface Worker {
 
 // ---------------------------------------------------------------- CRM
 
-export type LeadStatus = 'New' | 'Contacted' | 'Site Visit' | 'Quoted' | 'Won' | 'Lost'
+/** The stages a lead moves through. Scope is the design proposal sent; Quoted is the execution quotation sent. */
+export const LEAD_STATUSES = ['New', 'Contacted', 'Site Visit', 'Scope', 'Quoted', 'Won', 'Lost'] as const
+export type LeadStatus = (typeof LEAD_STATUSES)[number]
+
+export const LEAD_SOURCES = ['Instagram', 'Referral', 'Architect Firm', 'Website', 'Walk-in', 'Google', 'Exhibition'] as const
+export type LeadSource = (typeof LEAD_SOURCES)[number]
 
 export interface Lead {
   id: ID
@@ -119,7 +126,13 @@ export interface Lead {
   whatsapp?: string
   email?: string
   location: string
-  source: 'Instagram' | 'Referral' | 'Website' | 'Walk-in' | 'Google' | 'Exhibition'
+  /** The site's pin, from a pasted Google Maps link, a search or the device's location. */
+  coords?: LatLng
+  /** The site's location link as the client sent it (a Google Maps share link), opened as it is. */
+  siteLink?: string
+  source: LeadSource
+  /** Who sent the lead: the architect firm's name, or the person who referred them. */
+  sourceDetail?: string
   status: LeadStatus
   ownerId: ID
   requirement: string
@@ -372,7 +385,7 @@ export type NextAction = (typeof NEXT_ACTIONS)[number]
 /** The hand-offs a project moves through, from enquiry to work starting on site. See domain/workflow. */
 export type WorkflowStepKey =
   | 'siteVisit' | 'scopePrepared' | 'scopeToCeo' | 'scopeToClient' | 'clientApproved' | 'scopeConfirmed'
-  | 'teamAllocated' | 'conceptDone' | 'civilDone' | 'quotationSent' | 'workStarted'
+  | 'teamAllocated' | 'conceptDone' | 'civilDone' | 'boqSent' | 'quotationSent' | 'quotationApproved' | 'workStarted'
 
 export interface Project {
   id: ID
@@ -444,6 +457,14 @@ export interface Project {
    * project's BOQ and quotation take their plants from. Matched by name.
    */
   plantsProject?: { id: string; name: string }
+  /** The lead this project was opened for, to prepare its scope or quotation. */
+  leadId?: ID
+  /**
+   * Still an enquiry: opened from a lead for its scope or quotation, and not
+   * yet confirmed. It stays out of the Projects lists, the dashboards and the
+   * reports until the lead is marked Won. Projects without it are confirmed.
+   */
+  enquiry?: boolean
 }
 
 /** Answers on the client's requirement checklist, keyed by question. See domain/clientBrief. */
@@ -548,6 +569,21 @@ export interface TaEntry {
   distanceKm: number
 }
 
+/** A comment on a lead or a task, filed under the stage it was in: a lead's status, or a task's. */
+export interface Comment {
+  id: ID
+  subject: 'lead' | 'task'
+  subjectId: ID
+  /** The lead status or task status the comment belongs to. */
+  phase: string
+  authorId: ID
+  text: string
+  /** Local date-time, YYYY-MM-DDTHH:mm. */
+  at: string
+  /** Local date-time the author last changed the text. */
+  editedAt?: string
+}
+
 /** Foremen photograph the site twice a day. */
 export type PhotoSession = 'Morning' | 'Evening'
 export const PHOTO_SESSIONS: PhotoSession[] = ['Morning', 'Evening']
@@ -583,6 +619,8 @@ export interface DailyWorkReport {
   issues: string[]
   nextDayPlan: string[]
   ta: TaEntry[]
+  /** The foreman's own travel for the day, in km. Paid as TA like the workers'. */
+  foremanKm?: number
   photos: ReportPhoto[]
   status: ReportStatus
   submittedAt?: string
@@ -1065,6 +1103,9 @@ export interface Settings {
   /** The document deliberately leaves TA undefined, so it is off by default. */
   taEnabled: boolean
   taRatePerKm: number
+  /** Each day's first this many km are not paid; TA is the rate on the km past it. */
+  taFreeKm: number
+  /** No longer enforced: nothing on the daily report is required. Kept so older settings still read. */
   photosMandatory: boolean
   /** Photos are shrunk on the foreman's phone before upload: longest side in px, and a size target in KB. */
   photoMaxPx: number
@@ -1110,12 +1151,13 @@ export interface WorkHours {
 // ---------------------------------------------------------------- permissions
 
 /**
- * Every module a role can be granted, matching the sidebar. Site Visits and
- * Attendance are tabs inside Consultations and Employees, but carry their own
- * permission so either can be granted without the rest of its section.
+ * Every module a role can be granted, matching the sidebar. Site Visits,
+ * Attendance and Gallery are tabs inside Consultations, Employees and Daily
+ * Reports (Gallery is its Site Photos tab), but carry their own permission so
+ * each can be granted without the rest of its section.
  */
 export const MODULES = [
-  'Dashboard', 'Consultations', 'Site Visits', 'CRM', 'Projects', 'Tasks', 'Design', 'Execution', 'AMC',
+  'Dashboard', 'Consultations', 'Site Visits', 'CRM', 'Projects', 'Tasks', 'Design', 'Execution', 'Daily Reports', 'AMC',
   'Accounts', 'Materials', 'Employees', 'Attendance', 'Gallery', 'Documents', 'Calendar', 'Reports', 'Settings', 'History',
 ] as const
 export type ModuleKey = (typeof MODULES)[number]

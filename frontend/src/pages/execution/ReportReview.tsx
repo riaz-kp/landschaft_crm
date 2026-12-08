@@ -13,6 +13,7 @@ import {
 import { RepeaterView } from '../../components/RepeaterList'
 import { PhotoGrid } from '../../components/PhotoGrid'
 import { Icon } from '../../components/Icon'
+import { taAmount, taRuleText } from '../../domain/ta'
 
 /**
  * §15 — the Execution Project Manager reviews a submitted report and either
@@ -45,15 +46,16 @@ export function ReportReview() {
     if (!note.trim()) return setError('Add a note so the foreman knows what to correct.')
     setError(null)
     api.reports.sendBack(report.id, user.id, note.trim())
-    navigate('/execution/reports')
+    navigate('/daily-reports')
   }
 
   return (
     <div className="max-w-4xl">
       <PageHeader
-        title="Daily Work Report"
+        title={project ? `Daily Work Report — ${project.name}` : 'Daily Work Report'}
         subtitle={
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {project && <span className="rounded-md bg-stone-100 px-1.5 py-0.5 font-mono text-xs font-semibold tracking-wide text-stone-700">{project.code}</span>}
             <span><SiteName name={report.siteLocation} /></span>
             <span className="text-stone-300">·</span>
             <span>{formatDate(report.date)}</span>
@@ -215,20 +217,27 @@ export function ReportReview() {
         <Section
           title="TA"
           description={db.settings.taEnabled
-            ? `Calculated at ₹${db.settings.taRatePerKm}/km.`
-            : 'Distances only — no rate configured.'}
+            ? `${taRuleText(db.settings)}. Two sites on one day count as one trip on the pay screens.`
+            : 'Distances only — TA is switched off in Settings.'}
         >
-          {report.ta.length === 0 ? (
+          {report.ta.length === 0 && !report.foremanKm ? (
             <EmptyState title="No TA recorded." />
           ) : (
-            <Table head={['Worker', 'Distance', ...(db.settings.taEnabled ? ['Amount'] : [])]}>
+            <Table head={['Person', 'Distance', ...(db.settings.taEnabled ? ['Amount'] : [])]}>
+              {report.foremanKm ? (
+                <tr className="row-hover">
+                  <td className="td font-medium text-stone-900">{foreman?.name ?? 'Foreman'} <span className="text-xs font-normal text-stone-400">(foreman)</span></td>
+                  <td className="td tabular-nums">{report.foremanKm} km</td>
+                  {db.settings.taEnabled && <td className="td tabular-nums">₹{taAmount(report.foremanKm, db.settings).toLocaleString('en-IN')}</td>}
+                </tr>
+              ) : null}
               {report.ta.map((entry) => (
                 <tr key={entry.workerId} className="row-hover">
                   <td className="td font-medium text-stone-900">{workerName(entry.workerId)}</td>
                   <td className="td tabular-nums">{entry.distanceKm} km</td>
                   {db.settings.taEnabled && (
                     <td className="td tabular-nums">
-                      ₹{(entry.distanceKm * db.settings.taRatePerKm).toLocaleString('en-IN')}
+                      ₹{taAmount(entry.distanceKm, db.settings).toLocaleString('en-IN')}
                     </td>
                   )}
                 </tr>
@@ -260,7 +269,7 @@ export function ReportReview() {
                   <button
                     onClick={() => {
                       api.reports.approve(report.id, user.id, note.trim() || undefined)
-                      navigate('/execution/reports')
+                      navigate('/daily-reports')
                     }}
                     className="btn-primary"
                   >
@@ -295,7 +304,7 @@ export function ReportReview() {
       )}
 
       <Link
-        to="/execution/reports"
+        to="/daily-reports"
         className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-stone-500 hover:text-stone-800"
       >
         <Icon name="back" className="h-4 w-4" /> All reports

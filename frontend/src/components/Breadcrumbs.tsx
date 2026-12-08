@@ -39,8 +39,9 @@ function recordCrumbs(pathname: string, db: DbShape): Crumb[] {
   // The list tabs (/projects/design, /projects/map…) are not projects.
   if (p && !['design', 'execution', 'amc', 'map'].includes(p.projectId!)) return [{ label: db.projects.find((x) => x.id === p!.projectId)?.name ?? 'Project' }]
 
-  p = m('/execution/reports/:reportId')
-  if (p) {
+  p = m('/daily-reports/:reportId')
+  // The Site Photos tab is not a report.
+  if (p && p.reportId !== 'photos') {
     const report = db.reports.find((r) => r.id === p!.reportId)
     const project = report && db.projects.find((x) => x.id === report.projectId)
     return [{ label: report ? `${project?.name ?? report.siteLocation} · ${formatDate(report.date)}` : 'Report' }]

@@ -58,7 +58,7 @@ export function WorkReports() {
                       </td>
                       <td className="td"><StatusBadge status={report.status} /></td>
                       <td className="td">
-                        <Link to={`/execution/reports/${report.id}`} className="text-sm font-semibold text-brand-700">
+                        <Link to={`/daily-reports/${report.id}`} className="text-sm font-semibold text-brand-700">
                           Open
                         </Link>
                       </td>
