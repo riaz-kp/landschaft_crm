@@ -15,6 +15,7 @@ import { PersonAttendance } from './EmployeeAttendance'
 import { WorkerFormModal } from './WorkerForm'
 import { PersonPayments } from './PersonPayments'
 import { foremenOf } from '../../domain/workers'
+import { taAmount, taRuleText } from '../../domain/ta'
 
 type Tab = 'overview' | 'attendance' | 'payments' | 'history' | 'amc'
 
@@ -179,7 +180,10 @@ export function WorkerDetail() {
               value={worker.dailyWage ? formatCurrency(monthTotals.days * worker.dailyWage, true) : '—'}
               sub={worker.dailyWage ? `${monthTotals.days} days × ${formatCurrency(worker.dailyWage)}` : 'Set a daily wage to see this'}
             />
-            <StatTile label="TA Distance" value={`${totalKm} km`} sub="across all reports" icon="map" />
+            <StatTile
+              label="TA Distance" value={`${totalKm} km`} icon="map"
+              sub={db.settings.taEnabled ? `across all reports · ${taRuleText(db.settings)}` : 'across all reports'}
+            />
           </div>
           <div className="grid gap-6 lg:grid-cols-2 2xl:grid-cols-3">
             <Section title="Worked Under" description="The foremen whose reports this worker is on.">
@@ -228,7 +232,7 @@ export function WorkerDetail() {
                     <li key={r.id} className="px-5 py-3">
                       <div className="flex items-center justify-between gap-3">
                         <span className="text-sm font-medium tabular-nums text-stone-800">{formatDate(r.date)}</span>
-                        <Link to={`/execution/reports/${r.id}`} className="text-xs font-semibold text-brand-700">Report</Link>
+                        <Link to={`/daily-reports/${r.id}`} className="text-xs font-semibold text-brand-700">Report</Link>
                       </div>
                       <p className="mt-0.5 text-xs text-stone-500"><SiteName name={r.siteLocation} /> · {r.workDone.filter(Boolean).join('; ')}</p>
                     </li>
@@ -271,9 +275,12 @@ export function WorkerDetail() {
                     <td className="td tabular-nums">{formatTime(entry?.checkIn || r.startTime)}</td>
                     <td className="td tabular-nums">{formatTime(entry?.checkOut || r.endTime)}</td>
                     <td className="td max-w-xs truncate" title={r.workDone.join('; ')}>{r.workDone.filter(Boolean).join('; ')}</td>
-                    <td className="td tabular-nums">{km ? `${km} km` : '—'}</td>
+                    <td className="td whitespace-nowrap tabular-nums">
+                      {km ? `${km} km` : '—'}
+                      {km && db.settings.taEnabled && taAmount(km, db.settings) > 0 ? <span className="block text-xs text-stone-500">{formatCurrency(taAmount(km, db.settings))}</span> : null}
+                    </td>
                     <td className="td">
-                      <Link to={`/execution/reports/${r.id}`}><StatusBadge status={r.status} /></Link>
+                      <Link to={`/daily-reports/${r.id}`}><StatusBadge status={r.status} /></Link>
                     </td>
                   </tr>
                 )

@@ -155,7 +155,16 @@ export const NAV: NavSection[] = [
       { label: 'Hardscape', path: '/execution/hardscape' },
       { label: 'Softscape', path: '/execution/softscape' },
       { label: 'MEP', path: '/execution/mep' },
-      { label: 'Daily Work Reports', path: '/execution/reports' },
+    ],
+  },
+  {
+    // Its own section (it was a tab of Execution), with the site photos that were the Gallery.
+    label: 'Daily Reports',
+    path: '/daily-reports',
+    icon: 'camera',
+    children: [
+      { label: 'Reports', path: '/daily-reports' },
+      { label: 'Site Photos', path: '/daily-reports/photos', module: 'Gallery' },
     ],
   },
   {
@@ -192,7 +201,6 @@ export const NAV: NavSection[] = [
       { label: 'Work Reports', path: '/employees/work-reports' },
     ],
   },
-  { label: 'Gallery', path: '/gallery', icon: 'image' },
   { label: 'Documents', path: '/documents', icon: 'doc' },
   { label: 'Calendar', path: '/calendar', icon: 'calendar' },
   { label: 'Reports', path: '/reports', icon: 'chart' },
@@ -215,6 +223,7 @@ const EXTRA_PREFIXES: Partial<Record<ModuleKey, string[]>> = {
   Tasks: ['/tasks'],
   Design: ['/design'],
   Execution: ['/execution'],
+  'Daily Reports': ['/daily-reports'],
   AMC: ['/amc'],
   Accounts: ['/accounts'],
   Employees: ['/employees'],
@@ -262,14 +271,14 @@ const DEFAULTS: Record<Exclude<RoleKey, 'super_admin' | 'ceo' | 'foreman'>, {
     remove: [],
   },
   execution_head: {
-    view: ['Dashboard', 'Consultations', 'Site Visits', 'Projects', 'Tasks', 'Execution', 'AMC', 'Materials', 'Employees', 'Attendance', 'Gallery', 'Documents', 'Calendar', 'Reports'],
-    manage: ['Consultations', 'Site Visits', 'Projects', 'Tasks', 'Execution', 'AMC', 'Materials', 'Employees', 'Attendance', 'Documents'],
-    remove: ['Site Visits', 'Tasks', 'Execution', 'AMC', 'Materials', 'Employees', 'Attendance'],
+    view: ['Dashboard', 'Consultations', 'Site Visits', 'Projects', 'Tasks', 'Execution', 'Daily Reports', 'AMC', 'Materials', 'Employees', 'Attendance', 'Gallery', 'Documents', 'Calendar', 'Reports'],
+    manage: ['Consultations', 'Site Visits', 'Projects', 'Tasks', 'Execution', 'Daily Reports', 'AMC', 'Materials', 'Employees', 'Attendance', 'Documents'],
+    remove: ['Site Visits', 'Tasks', 'Execution', 'Daily Reports', 'AMC', 'Materials', 'Employees', 'Attendance'],
   },
   execution_pm: {
     // Attendance is part of the execution PM's remit, so they may mark and correct it.
-    view: ['Dashboard', 'Consultations', 'Site Visits', 'Projects', 'Tasks', 'Execution', 'AMC', 'Materials', 'Employees', 'Attendance', 'Gallery', 'Documents', 'Calendar'],
-    manage: ['Consultations', 'Site Visits', 'Tasks', 'Execution', 'AMC', 'Materials', 'Attendance', 'Documents'],
+    view: ['Dashboard', 'Consultations', 'Site Visits', 'Projects', 'Tasks', 'Execution', 'Daily Reports', 'AMC', 'Materials', 'Employees', 'Attendance', 'Gallery', 'Documents', 'Calendar'],
+    manage: ['Consultations', 'Site Visits', 'Tasks', 'Execution', 'Daily Reports', 'AMC', 'Materials', 'Attendance', 'Documents'],
     remove: ['Tasks'],
   },
   accounts: {
@@ -301,6 +310,8 @@ export function normalizePermissions(stored?: Partial<Record<RoleKey, Partial<Re
     for (const [from, to] of Object.entries(RENAMED_MODULES)) {
       if (rows[from] && !rows[to]) rows[to] = rows[from]
     }
+    // Daily Reports was a tab of Execution: whoever had Execution keeps the reports.
+    if (!rows['Daily Reports'] && rows.Execution) rows['Daily Reports'] = { ...rows.Execution }
     out[role] = Object.fromEntries(MODULES.map((m) => [m, rows[m] ?? defaults[role][m]])) as Record<ModuleKey, ModulePermission>
   }
   return out

@@ -9,7 +9,7 @@ import {
   PageHeader, Section, StatTile, StatusBadge, Table, EmptyState,
 } from '../../components/ui'
 
-const FUNNEL: LeadStatus[] = ['New', 'Contacted', 'Site Visit', 'Quoted', 'Won']
+const FUNNEL: LeadStatus[] = ['New', 'Contacted', 'Site Visit', 'Scope', 'Quoted', 'Won']
 
 /** Swalih's view — leads and marketing. */
 export function MarketingDashboard() {
@@ -44,7 +44,7 @@ export function MarketingDashboard() {
       </div>
 
       <Section title="Funnel" className="mt-6">
-        <div className="grid grid-cols-2 gap-4 px-5 py-5 sm:grid-cols-5">
+        <div className="grid grid-cols-2 gap-4 px-5 py-5 sm:grid-cols-3 lg:grid-cols-6">
           {FUNNEL.map((stage) => {
             const count = myLeads.filter((l) => l.status === stage).length
             return (

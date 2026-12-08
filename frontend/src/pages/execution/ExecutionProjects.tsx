@@ -9,12 +9,13 @@ import { quotationApproved } from '../../domain/commercial'
 import {
   PageHeader, Section, StatusBadge, SiteName, EmptyState, Badge, ProgressBar, Pills,
 } from '../../components/ui'
+import { isConfirmed } from '../../domain/projectInfo'
 
 /** Site-oriented view of every project carrying the execution module. */
 export function ExecutionProjects() {
   const db = useDb()
   const [approval, setApproval] = useState<'all' | 'approved' | 'pending'>('all')
-  const live = db.projects.filter((p) => p.services.execution && p.status !== 'Completed')
+  const live = db.projects.filter((p) => isConfirmed(p) && p.services.execution && p.status !== 'Completed')
   const approved = (p: Project) => quotationApproved(p, db.quotations)
   const approvedCount = live.filter(approved).length
   const lastReport = (p: Project) => db.reports.filter((r) => r.projectId === p.id).reduce((m, r) => (r.date > m ? r.date : m), '')

@@ -19,6 +19,7 @@ import { FieldCrewAttendance } from './FieldCrewAttendance'
 import { ChangePasswordModal } from '../../components/UserMenu'
 import { DEMO_MODE } from '../../lib/supabase'
 import { usePermissions } from '../../state/permissions'
+import { SelfAttendanceCard } from '../../components/SelfAttendance'
 
 function shiftMonth(month: string, delta: number): string {
   const [y, m] = month.split('-').map(Number)
@@ -43,7 +44,7 @@ export function FieldAttendance() {
       <p className="mt-1 text-sm text-stone-500">
         {view === 'crew'
           ? 'Who was on site each day among the workers under you.'
-          : 'Your own days, marked by the office. Speak to your Execution PM if a day looks wrong.'}
+          : 'Check in when you reach site and out when you leave. The office can correct a day — speak to your Execution PM if one looks wrong.'}
       </p>
       <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-stone-200/60 p-1">
         {([['crew', 'My workers', 'users'], ['me', 'My attendance', 'user']] as const).map(([key, label, icon]) => (
@@ -59,7 +60,12 @@ export function FieldAttendance() {
         ))}
       </div>
       <div className="mt-4">
-        {view === 'crew' ? <FieldCrewAttendance /> : <PersonAttendance kind="employee" personId={user.id} canEdit={false} />}
+        {view === 'crew' ? <FieldCrewAttendance /> : (
+          <>
+            <SelfAttendanceCard className="mb-4" />
+            <PersonAttendance kind="employee" personId={user.id} canEdit={false} />
+          </>
+        )}
       </div>
     </div>
   )
@@ -81,7 +87,7 @@ export function FieldPay() {
   return (
     <div>
       <h1 className="text-xl font-bold text-stone-900">My Pay</h1>
-      <p className="mt-1 text-sm text-stone-500">Salary, advances and TA paid to you.</p>
+      <p className="mt-1 text-sm text-stone-500">Salary, advances and TA: earned from your km on the daily reports, and paid to you.</p>
 
       <div className="mt-4 flex items-center justify-between rounded-2xl border border-stone-200 bg-white p-1.5 shadow-card">
         <button onClick={() => setMonth(shiftMonth(month, -1))} className="btn-icon h-10 w-10" aria-label="Previous month"><Icon name="chevron" className="h-4 w-4 rotate-180" /></button>
@@ -93,6 +99,9 @@ export function FieldPay() {
         <p className="text-xs font-semibold uppercase tracking-wider text-brand-200">{month === today().slice(0, 7) ? 'Earned so far' : 'Earned'}</p>
         <p className="mt-1 font-display text-4xl font-bold tabular-nums">{formatCurrency(s.earned)}</p>
         <p className="mt-1 text-xs text-brand-200">{s.basis}</p>
+        {s.taEarned > 0 && (
+          <p className="mt-1 text-xs text-brand-100">+ {formatCurrency(s.taEarned)} TA · {s.taBasis}</p>
+        )}
         <div className="mt-4 grid grid-cols-3 gap-2 border-t border-white/15 pt-4 text-center">
           <div>
             <p className="text-lg font-bold tabular-nums">{formatCurrency(s.paid, true)}</p>
@@ -115,8 +124,10 @@ export function FieldPay() {
           <p className="mt-0.5 text-lg font-bold tabular-nums text-stone-900">{s.daysWorked} <span className="text-sm font-normal text-stone-400">/ {s.workingDays}</span></p>
         </div>
         <div className="rounded-2xl border border-stone-200 bg-white p-3 shadow-card">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">TA &amp; bonus</p>
-          <p className="mt-0.5 text-lg font-bold tabular-nums text-stone-900">{formatCurrency(s.ta + s.bonus)}</p>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">{s.taEarned ? 'TA earned · paid' : 'TA & bonus paid'}</p>
+          <p className="mt-0.5 text-lg font-bold tabular-nums text-stone-900">
+            {s.taEarned ? <>{formatCurrency(s.taEarned)} <span className="text-sm font-normal text-stone-400">· {formatCurrency(s.ta)}</span></> : formatCurrency(s.ta + s.bonus)}
+          </p>
         </div>
       </div>
       {lastSalary && (

@@ -93,7 +93,7 @@ export function ForemanCrew({ foreman }: { foreman: Employee }) {
                             return (
                               <li key={r.id}>
                                 {/* One row on wide screens; on a phone the site drops to its own line. */}
-                                <Link to={`/execution/reports/${r.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-0.5 px-4 py-2.5 text-sm hover:bg-brand-50/40">
+                                <Link to={`/daily-reports/${r.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-0.5 px-4 py-2.5 text-sm hover:bg-brand-50/40">
                                   <span className="font-medium tabular-nums text-stone-900 sm:w-24">{formatDate(r.date)}</span>
                                   <span className="order-last w-full truncate text-stone-600 sm:order-none sm:w-auto sm:min-w-0 sm:flex-1">
                                     <SiteName name={r.siteLocation} /> · {project(r.projectId)?.name}

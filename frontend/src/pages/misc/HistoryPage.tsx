@@ -22,7 +22,7 @@ const KIND: Record<string, string> = {
   follow_ups: 'Payment follow-up', consultations: 'Consultation', attendance: 'Attendance',
   project_messages: 'Remark', pay_records: 'Pay record', reminders: 'Reminder', project_log: 'Project history note',
   site_visits: 'Site visit', site_assignments: 'Site assignment', client_briefs: 'Client checklist',
-  materials: 'Material', settings: 'Settings',
+  materials: 'Material', comments: 'Comment', settings: 'Settings',
 }
 const kindOf = (table: string) => KIND[table] ?? table.replace(/_/g, ' ')
 
@@ -65,6 +65,10 @@ function recordTitle(table: string, record: Item | undefined, db: DbShape): stri
   const name = (id: unknown) => db.employees.find((e) => e.id === id)?.name ?? db.workers.find((w) => w.id === id)?.name
   const project = (id: unknown) => db.projects.find((p) => p.id === id)?.name
   if (table === 'project_messages') return `“${String(record.text || '📷 Photo').slice(0, 70)}”`
+  if (table === 'comments') {
+    const on = record.subject === 'task' ? db.tasks.find((t) => t.id === record.subjectId)?.title : db.leads.find((l) => l.id === record.subjectId)?.name
+    return [`“${String(record.text ?? '').slice(0, 60)}”`, on && `on ${on}`].filter(Boolean).join(' ')
+  }
   if (table === 'reports') return [record.siteLocation, record.date && formatDate(String(record.date))].filter(Boolean).join(' · ')
   if (table === 'attendance') return [name(record.personId), record.date && formatDate(String(record.date))].filter(Boolean).join(' · ')
   if (table === 'site_assignments') return [name(record.foremanId), project(record.projectId)].filter(Boolean).join(' → ')
@@ -84,7 +88,11 @@ function recordLink(table: string, id: string, record: Item | undefined): string
   if (table === 'clients') return `/crm/clients/${id}`
   if (table === 'employees') return `/employees/${id}`
   if (table === 'workers') return `/employees/workers/${id}`
-  if (table === 'reports') return `/execution/reports/${id}`
+  if (table === 'reports') return `/daily-reports/${id}`
+  if (table === 'leads') return `/crm/leads?open=${id}`
+  if (table === 'comments' && typeof record?.subjectId === 'string') {
+    return record.subject === 'task' ? `/tasks/mine?open=${record.subjectId}` : `/crm/leads?open=${record.subjectId}`
+  }
   if (table === 'settings') return '/settings'
   if (table === 'quotations' && record?.projectId) return `/projects/${record.projectId}/commercial/${id}`
   if (record && typeof record.projectId === 'string') return `/projects/${record.projectId}`

@@ -11,6 +11,7 @@ import {
   PageHeader, Section, StatusBadge, Table, EmptyState, StatTile,
 } from '../../components/ui'
 import { ProgressCell } from '../../components/ProjectProgress'
+import { isConfirmed } from '../../domain/projectInfo'
 
 const DESCRIPTIONS: Record<DesignPhaseKey, string> = {
   concept: 'Concept development across every project carrying the design module. Its payment is the advance.',
@@ -35,7 +36,7 @@ export function DesignPhasePage({ phase }: { phase: DesignPhaseKey }) {
     { key: 'due', label: 'Due date', value: (p) => p.expectedCompletion },
     { key: 'status', label: 'Status', value: (p) => p.status },
   ])
-  const projects = sort(db.projects.filter((p) => p.services.design && p.design[phase].enabled))
+  const projects = sort(db.projects.filter((p) => isConfirmed(p) && p.services.design && p.design[phase].enabled))
   const complete = projects.filter((p) => p.design[phase].progress === 100)
   const notStarted = projects.filter((p) => p.design[phase].progress === 0)
   const average = projects.length

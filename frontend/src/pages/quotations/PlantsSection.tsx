@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { partyOf } from '../../domain/party'
 import { api } from '../../api/client'
 import { useDb } from '../../state/useDb'
 import { useSession } from '../../state/session'
@@ -46,7 +47,7 @@ export function PlantsSection({ quote, project, priced, disabled, onChange }: Pr
   const db = useDb()
   const { user } = useSession()
   const settings = db.settings.documents
-  const client = db.clients.find((c) => c.id === project.clientId)
+  const client = partyOf(db, project)
   const link = project.plantsProject
   const copy = quote.plants
   const [matching, setMatching] = useState(false)

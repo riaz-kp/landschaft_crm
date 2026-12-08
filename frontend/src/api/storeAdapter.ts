@@ -1,16 +1,17 @@
 import { nextId, nowTime, store, type DbShape } from '../data/store'
 import { addDays, capitalizeName, formatCurrency, formatDate, today } from '../domain/format'
+import { LEAD_STATUSES } from '../domain/types'
 import type {
-  ChatMessage, Clarification, Client, Consultation, DailyWorkReport, DocumentRecord, Employee, ID,
-  Lead, MaintenanceRecord, MaintenanceVisit, PayRecord, Payment, PaymentFollowUp, Project, ProjectLogEntry, ProjectMessage, Quotation, Settings, SiteVisit,
-  Task, TaskStatus, Worker, Reminder, Material,
+  ChatMessage, Clarification, Client, Comment, Consultation, DailyWorkReport, DocumentRecord, Employee, ID,
+  Lead, LeadStatus, MaintenanceRecord, MaintenanceVisit, PayRecord, Payment, PaymentFollowUp, Project, ProjectLogEntry, ProjectMessage, Quotation, Settings, SiteVisit,
+  Task, TaskStatus, Worker, Reminder, Material, WorkflowStepKey,
 } from '../domain/types'
 import type { Api, NewProjectInput, VisitReport } from './client'
 import { workerSkills } from '../domain/workers'
-import { formatArea, normaliseCode, suggestProjectCode } from '../domain/projectInfo'
+import { formatArea, isEnquiryCode, normaliseCode, suggestEnquiryCode, suggestProjectCode } from '../domain/projectInfo'
 import { applyScope, describePhases } from '../domain/projectScope'
 import { projectType } from '../domain/progress'
-import { describeSplit, holders, paymentSchedule, stepFor, withCollection, type CollectionRow, type ScheduleRow } from '../domain/workflow'
+import { describeSplit, holders, paymentSchedule, stepFor, withCollection, workflowFor, type CollectionRow, type ScheduleRow } from '../domain/workflow'
 import { CLIENT_DOCS } from '../domain/clientDocs'
 import { nextDocNumber } from '../domain/quotation'
 import { hasPermission } from '../domain/roles'
@@ -191,6 +192,89 @@ const CHECKLIST_ON_STATUS: Record<Quotation['kind'], Partial<Record<Quotation['s
   Scope: { Sent: ['sc.sent'], Accepted: ['sc.sent', 'sc.accepted'] },
 }
 
+/** The Workflow tab steps (domain/workflow) a document's new status completes, in order. */
+const WORKFLOW_ON_STATUS: Record<Quotation['kind'], Partial<Record<Quotation['status'], WorkflowStepKey[]>>> = {
+  BOQ: { Sent: ['boqSent'], Accepted: ['boqSent'] },
+  Quotation: { Sent: ['quotationSent'], Accepted: ['quotationSent', 'quotationApproved'] },
+  Scope: { Sent: ['scopeToClient'], Accepted: ['scopeToClient', 'clientApproved'] },
+}
+
+/**
+ * Ticks one Workflow step: writes the project history and puts a notice on
+ * the bell of everyone who acts next, then flags any payment it brings due.
+ */
+function tickStep(db: DbShape, project: Project, key: WorkflowStepKey, by: ID) {
+  const step = stepFor(key)
+  const before = paymentSchedule(project, db.settings)
+  project.workflow = { ...project.workflow, [key]: { done: true, by, on: today() } }
+  const notice = step.notice(project, db.settings)
+  // Not the person ticking it — unless the next move is theirs alone, like planning the site visit.
+  const notified = holders(db.employees, step.notify)
+  const others = notified.filter((e) => e.id !== by)
+  const told = others.length ? others : notified
+  log(db, {
+    projectId: project.id, kind: 'workflow-step', byId: by, title: step.label,
+    detail: told.length ? `${notice} · told ${told.map((e) => e.name).join(', ')}` : undefined,
+  })
+  // An enquiry is not in front of the wider team yet; its history still records the step.
+  if (!project.enquiry) {
+    notify(db, { to: told, by, title: `${project.code} · ${notice}`, notes: project.name, projectId: project.id, link: `/projects/${project.id}?tab=workflow` })
+  }
+  // The payment a step brings due goes to Accounts from the schedule, with its amount.
+  flagPaymentsDue(db, project, before, by)
+}
+
+/** Moves a lead on to a later stage; one already further along, won or lost stays where it is. */
+function advanceLead(lead: Lead | undefined, to: LeadStatus) {
+  if (!lead || lead.status === 'Won' || lead.status === 'Lost') return
+  if (LEAD_STATUSES.indexOf(lead.status) < LEAD_STATUSES.indexOf(to)) lead.status = to
+}
+
+/** Makes a client from a lead, inside a store update, and marks the lead won. */
+function makeClient(db: DbShape, lead: Lead): Client {
+  const client: Client = {
+    id: nextId('c'),
+    name: capitalizeName(lead.name || 'New Client'),
+    phone: lead.phone ?? '',
+    // The lead's WhatsApp carries over; older leads without one fall back to the phone.
+    whatsapp: lead.whatsapp || lead.phone || '',
+    email: lead.email,
+    address: lead.location ?? '',
+    leadId: lead.id,
+    createdAt: today(),
+  }
+  db.clients.push(client)
+  lead.status = 'Won'
+  lead.clientId = client.id
+  return client
+}
+
+/**
+ * A lead is won: it is marked Won, and each enquiry project opened for it is
+ * confirmed — it gets the lead's client (made now if there is none yet), with
+ * its documents, and appears in Projects, the dashboards and the reports.
+ */
+function winLead(db: DbShape, leadId: ID, by?: ID) {
+  const lead = db.leads.find((l) => l.id === leadId)
+  if (!lead) return
+  lead.status = 'Won'
+  const enquiries = db.projects.filter((p) => p.leadId === leadId && p.enquiry)
+  if (!enquiries.length) return
+  const clientId = lead.clientId && db.clients.some((c) => c.id === lead.clientId) ? lead.clientId : makeClient(db, lead).id
+  for (const project of enquiries) {
+    project.enquiry = undefined
+    project.clientId = clientId
+    // It takes the next code in the company's series; documents already numbered keep their numbers.
+    if (isEnquiryCode(project.code)) project.code = suggestProjectCode(db.projects)
+    for (const list of [db.quotations, db.payments, db.documents, db.followUps, db.clarifications]) {
+      for (const record of list as { projectId?: ID; clientId?: ID }[]) {
+        if (record.projectId === project.id) record.clientId = clientId
+      }
+    }
+    if (by) log(db, { projectId: project.id, kind: 'project-edited', byId: by, title: 'Lead won — project confirmed', detail: `${lead.name} is now a client; the project shows in Projects` })
+  }
+}
+
 /** A visit report as stored on the visit. */
 function reportFields(report: VisitReport): Pick<MaintenanceVisit, 'notes' | 'issues' | 'photos' | 'files' | 'photoCount'> {
   return {
@@ -259,6 +343,8 @@ export const adapter: Api = {
         delayed: false,
         siteCoords: input.siteCoords,
         checklist: {},
+        leadId: input.leadId,
+        enquiry: input.enquiry || undefined,
       }
       store.update((db) => {
         db.projects.push(project)
@@ -342,25 +428,9 @@ export const adapter: Api = {
       store.update((db) => {
         const project = db.projects.find((p) => p.id === projectId)
         if (!project) return
-        const step = stepFor(key)
-        const before = paymentSchedule(project, db.settings)
-        project.workflow = { ...project.workflow, [key]: done ? { done, by, on: today() } : { done } }
-        if (!done) {
-          log(db, { projectId, kind: 'workflow-step', byId: by, title: `Reopened — ${step.label}` })
-          return
-        }
-        const notice = step.notice(project, db.settings)
-        // Not the person ticking it — unless the next move is theirs alone, like planning the site visit.
-        const notified = holders(db.employees, step.notify)
-        const others = notified.filter((e) => e.id !== by)
-        const told = others.length ? others : notified
-        log(db, {
-          projectId, kind: 'workflow-step', byId: by, title: step.label,
-          detail: told.length ? `${notice} · told ${told.map((e) => e.name).join(', ')}` : undefined,
-        })
-        notify(db, { to: told, by, title: `${project.code} · ${notice}`, notes: project.name, projectId, link: `/projects/${projectId}?tab=workflow` })
-        // The payment a step brings due goes to Accounts from the schedule, with its amount.
-        flagPaymentsDue(db, project, before, by)
+        if (done) return tickStep(db, project, key, by)
+        project.workflow = { ...project.workflow, [key]: { done } }
+        log(db, { projectId, kind: 'workflow-step', byId: by, title: `Reopened — ${stepFor(key).label}` })
       })
     },
 
@@ -541,38 +611,90 @@ export const adapter: Api = {
         removeFrom(db.leads, leadId)
         // Visits booked against the lead go with it; a converted client stays.
         db.siteVisits = db.siteVisits.filter((v) => v.leadId !== leadId)
+        db.comments = db.comments.filter((c) => !(c.subject === 'lead' && c.subjectId === leadId))
+        // An enquiry opened for it, never confirmed, goes too, with its scope or quotation and tasks.
+        const enquiries = new Set(db.projects.filter((p) => p.leadId === leadId && p.enquiry).map((p) => p.id))
+        if (enquiries.size) {
+          db.projects = db.projects.filter((p) => !enquiries.has(p.id))
+          db.quotations = db.quotations.filter((q) => !enquiries.has(q.projectId))
+          db.tasks = db.tasks.filter((t) => !enquiries.has(t.projectId))
+        }
+        // A confirmed project keeps going without the lead.
+        for (const project of db.projects) if (project.leadId === leadId) project.leadId = undefined
       })
     },
 
-    setStatus(leadId, status) {
+    setStatus(leadId, status, by) {
       store.update((db) => {
+        if (status === 'Won') return winLead(db, leadId, by)
         const lead = db.leads.find((l) => l.id === leadId)
         if (lead) lead.status = status
       })
     },
 
-    convert(leadId): Client {
-      const lead = store.db.leads.find((l) => l.id === leadId)
-      const client: Client = {
-        id: nextId('c'),
-        name: capitalizeName(lead?.name ?? 'New Client'),
-        phone: lead?.phone ?? '',
-        // The lead's WhatsApp carries over; older leads without one fall back to the phone.
-        whatsapp: lead?.whatsapp || lead?.phone || '',
-        email: lead?.email,
-        address: lead?.location ?? '',
-        leadId,
-        createdAt: today(),
-      }
+    convert(leadId, by): Client {
+      let client: Client | undefined
       store.update((db) => {
-        db.clients.push(client)
-        const target = db.leads.find((l) => l.id === leadId)
-        if (target) {
-          target.status = 'Won'
-          target.clientId = client.id
+        const lead = db.leads.find((l) => l.id === leadId)
+        if (!lead) return
+        client = makeClient(db, lead)
+        // Its enquiry projects are confirmed along with it.
+        winLead(db, leadId, by)
+      })
+      return client ?? { id: '', name: '', phone: '', whatsapp: '', address: '', createdAt: today() }
+    },
+
+    openEnquiry(leadId, input, by): Project {
+      const lead = store.db.leads.find((l) => l.id === leadId)
+      const project = adapter.projects.create({
+        ...input,
+        code: suggestEnquiryCode(store.db.projects),
+        clientId: lead?.clientId ?? '',
+        siteLocation: input.siteLocation || lead?.location || '',
+        siteCoords: input.siteCoords ?? lead?.coords,
+        startDate: today(),
+        expectedCompletion: addDays(today(), 90),
+        value: 0,
+        requirement: lead?.requirement,
+        designPhases: { concept: true, presentation: true, detailing1: true, detailing2: true, documentation: true },
+        executionPhases: { hardscape: true, softscape: true, mep: false, irrigation: false, electrical: false, drainage: false },
+        leadId,
+        enquiry: true,
+      }, by)
+      store.update((db) => {
+        log(db, { projectId: project.id, kind: 'project-edited', byId: by, title: 'Opened from a lead', detail: `For ${lead?.name ?? 'the lead'}'s ${input.services.design ? 'scope' : 'quotation'}. It shows in Projects once the lead is won.` })
+      })
+      return project
+    },
+  },
+
+  comments: {
+    add(input, by): Comment {
+      const record: Comment = { ...input, text: input.text.trim(), authorId: by, id: nextId('cm'), at: `${today()}T${nowTime()}` }
+      store.update((db) => {
+        db.comments.push(record)
+        const author = nameOf(db, by)
+        const short = record.text.length > 120 ? `${record.text.slice(0, 117)}…` : record.text
+        if (record.subject === 'task') {
+          const task = db.tasks.find((t) => t.id === record.subjectId)
+          if (!task) return
+          // The assignee's daily update goes to whoever gave the task; anyone else's note goes to the assignee too.
+          const to = db.employees.filter((e) => e.id !== by && (e.id === task.assigneeId || e.id === task.assignedById))
+          notify(db, { to, by, projectId: task.projectId, link: `/tasks/mine?open=${task.id}`, title: `${author} on “${task.title}”: ${short}`, notes: `${record.phase} update` })
+        } else {
+          const lead = db.leads.find((l) => l.id === record.subjectId)
+          if (!lead) return
+          const to = db.employees.filter((e) => e.id !== by && e.id === lead.ownerId)
+          notify(db, { to, by, link: `/crm/leads?open=${lead.id}`, title: `${author} on lead ${lead.name}: ${short}`, notes: `${record.phase} stage` })
         }
       })
-      return client
+      return record
+    },
+    edit(commentId, text) {
+      store.update((db) => patchIn(db.comments, commentId, { text: text.trim(), editedAt: `${today()}T${nowTime()}` }))
+    },
+    remove(commentId) {
+      store.update((db) => removeFrom(db.comments, commentId))
     },
   },
 
@@ -777,6 +899,8 @@ export const adapter: Api = {
           checkIn: working(status) ? ('checkIn' in patch ? pick('checkIn') : wasWorking ? existing?.checkIn : hours.start) : undefined,
           checkOut: working(status) ? ('checkOut' in patch ? pick('checkOut') : wasWorking ? keptOut : defaultOut) : undefined,
           otHours: working(status) ? pick('otHours') : undefined,
+          // Checked in by the person themself, until a manager marks the day over it.
+          selfMarked: 'selfMarked' in patch ? patch.selfMarked || undefined : 'status' in patch ? undefined : existing?.selfMarked,
         }
         if (index >= 0) db.attendance[index] = entry
         else db.attendance.push(entry)
@@ -985,10 +1109,20 @@ export const adapter: Api = {
 
   quotations: {
     create(input): Quotation {
-      const code = store.db.projects.find((p) => p.id === input.projectId)?.code
+      const forProject = store.db.projects.find((p) => p.id === input.projectId)
+      // An enquiry's ENQ code is only a placeholder until the lead is won, so its
+      // documents take the year instead (SC-2026-03), and keep that number after.
+      const code = forProject?.enquiry ? undefined : forProject?.code
       const record: Quotation = { ...input, id: nextId('q'), number: nextDocNumber(input.kind, code, input.date, store.db.quotations) }
       store.update((db) => {
         db.quotations.unshift(record)
+        // A scope or quotation being prepared for a lead moves it to that stage of the board.
+        const project = db.projects.find((p) => p.id === input.projectId)
+        if (project?.leadId && project.enquiry) {
+          const lead = db.leads.find((l) => l.id === project.leadId)
+          if (input.kind === 'Scope') advanceLead(lead, 'Scope')
+          if (input.kind === 'Quotation') advanceLead(lead, 'Quoted')
+        }
       })
       return record
     },
@@ -999,13 +1133,27 @@ export const adapter: Api = {
         const statusBefore = quote.status
         Object.assign(quote, patch)
         if (!by || !patch.status || patch.status === statusBefore) return
-        // The document going out, or being accepted, is a step on the project's checklist.
-        const steps = CHECKLIST_ON_STATUS[quote.kind][patch.status] ?? []
         const project = db.projects.find((p) => p.id === quote.projectId)
-        if (!project || !steps.length) return
-        const checklist = { ...project.checklist }
-        for (const step of steps) if (!checklist[step]?.done) checklist[step] = { done: true, by, on: today() }
-        project.checklist = checklist
+        if (!project) return
+        // The document going out, or being accepted, is a step on the project's checklist…
+        const steps = CHECKLIST_ON_STATUS[quote.kind][patch.status] ?? []
+        if (steps.length) {
+          const checklist = { ...project.checklist }
+          for (const step of steps) if (!checklist[step]?.done) checklist[step] = { done: true, by, on: today() }
+          project.checklist = checklist
+        }
+        // …and on its Workflow tab, which tells whoever acts next.
+        const applies = new Set(workflowFor(project).map((s) => s.key))
+        for (const key of WORKFLOW_ON_STATUS[quote.kind][patch.status] ?? []) {
+          if (applies.has(key) && !project.workflow?.[key]?.done) tickStep(db, project, key, by)
+        }
+        // On a lead's enquiry, the client accepting the scope or quotation wins the lead.
+        if (project.leadId && project.enquiry) {
+          const lead = db.leads.find((l) => l.id === project.leadId)
+          if (patch.status === 'Sent' && quote.kind === 'Scope') advanceLead(lead, 'Scope')
+          if (patch.status === 'Sent' && quote.kind === 'Quotation') advanceLead(lead, 'Quoted')
+          if (patch.status === 'Accepted' && quote.kind !== 'BOQ') winLead(db, project.leadId, by)
+        }
       })
     },
     remove(quotationId) {
@@ -1024,6 +1172,7 @@ export const adapter: Api = {
       const record: Task = {
         ...input,
         id: nextId('t'),
+        assignedById: input.assignedById ?? by,
         ...(input.status === 'Done' ? { doneOn: today(), doneBy: by } : { doneNote: undefined }),
       }
       store.update((db) => {
@@ -1047,6 +1196,7 @@ export const adapter: Api = {
         if (assigneeId && handedOver) {
           log(db, { projectId: task.projectId, taskId, kind: 'task-reassigned', byId: by, title: task.title, fromId: task.assigneeId, toId: assigneeId })
           task.assigneeId = assigneeId
+          task.assignedById = by
         }
         if (status) changeStatus(db, task, status, by, doneNote)
         if (handedOver) notifyTask(db, task, by, true)
@@ -1061,6 +1211,7 @@ export const adapter: Api = {
           fromId: task.assigneeId, toId, detail: reason?.trim() || undefined,
         })
         task.assigneeId = toId
+        task.assignedById = by
         notifyTask(db, task, by, true, reason)
       })
     },
@@ -1070,6 +1221,7 @@ export const adapter: Api = {
         if (!task) return
         log(db, { projectId: task.projectId, taskId, kind: 'task-deleted', byId: by, title: task.title, fromId: task.assigneeId })
         removeFrom(db.tasks, taskId)
+        db.comments = db.comments.filter((c) => !(c.subject === 'task' && c.subjectId === taskId))
       })
     },
   },

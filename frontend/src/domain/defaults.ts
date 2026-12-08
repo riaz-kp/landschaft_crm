@@ -13,8 +13,10 @@ export function defaultSettings(): Settings {
       { label: 'Softscape complete', percent: 20, dueAt: 'softscape' },
       { label: 'Handover', percent: 5, dueAt: 'completed' },
     ],
-    taEnabled: false,
-    taRatePerKm: 0,
+    // ₹4 a km on the km past the first 30 each day, as the company pays it.
+    taEnabled: true,
+    taRatePerKm: 4,
+    taFreeKm: 30,
     photosMandatory: false,
     photoMaxPx: 1600,
     photoMaxKb: 300,
@@ -42,10 +44,28 @@ export function normalizeSettings(stored?: Partial<Settings> | null): Settings {
   return {
     ...defaults,
     ...stored,
+    ...taFrom(stored),
     permissions: normalizePermissions(stored.permissions),
     designPaymentSplit: normalizeDesignSplit(stored.designPaymentSplit),
     executionPaymentSlabs: normalizeSlabs(stored.executionPaymentSlabs ?? defaults.executionPaymentSlabs),
     documents: normalizeDocumentSettings(stored.documents),
+  }
+}
+
+/**
+ * TA was off with no rate until the company set its rule: ₹4 a km past the
+ * first 30 km. Settings saved before then that never set a rate take that rule;
+ * any rate someone set is kept as it is.
+ */
+function taFrom(stored: Partial<Settings>): Pick<Settings, 'taEnabled' | 'taRatePerKm' | 'taFreeKm'> {
+  const defaults = defaultSettings()
+  if (stored.taFreeKm === undefined && !stored.taRatePerKm) {
+    return { taEnabled: defaults.taEnabled, taRatePerKm: defaults.taRatePerKm, taFreeKm: defaults.taFreeKm }
+  }
+  return {
+    taEnabled: stored.taEnabled ?? defaults.taEnabled,
+    taRatePerKm: stored.taRatePerKm ?? defaults.taRatePerKm,
+    taFreeKm: stored.taFreeKm ?? defaults.taFreeKm,
   }
 }
 

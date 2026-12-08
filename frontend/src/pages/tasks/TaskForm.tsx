@@ -11,8 +11,9 @@ import { Avatar, Badge, Drawer, Field, FormError, Modal, ProgressBar } from '../
 import { SearchSelect } from '../../components/SearchSelect'
 import { employeeOptions, projectOptions } from '../../components/pickerOptions'
 import { Icon } from '../../components/Icon'
-import { taskHistory } from '../projects/history'
+import { taskAssignerId, taskHistory } from '../projects/history'
 import { TaskHistoryList } from '../projects/ProjectHistory'
+import { PhaseComments } from '../../components/PhaseComments'
 
 export const TASK_STATUSES: TaskStatus[] = ['To Do', 'In Progress', 'Review', 'Done']
 export const TASK_PRIORITIES: TaskPriority[] = ['High', 'Medium', 'Low']
@@ -311,6 +312,8 @@ export function TaskDrawer({
   if (!task) return null
   const project = db.projects.find((p) => p.id === task.projectId)
   const assignee = db.employees.find((e) => e.id === task.assigneeId)
+  const assignerId = taskAssignerId(db, task)
+  const assigner = assignerId ? db.employees.find((e) => e.id === assignerId) : undefined
   const doneBy = task.doneBy && db.employees.find((e) => e.id === task.doneBy)?.name
   const history = taskHistory(db, task)
   const overdue = task.status !== 'Done' && task.dueDate < today()
@@ -436,6 +439,11 @@ export function TaskDrawer({
               <Avatar name={assignee?.name ?? '?'} size="sm" src={assignee?.photo} /> {assignee?.name ?? 'Unassigned'}
             </span>
           ))}
+          {row('Assigned by', assigner ? (
+            <span className="inline-flex items-center gap-2">
+              <Avatar name={assigner.name} size="sm" src={assigner.photo} /> {assigner.id === assignee?.id ? `${assigner.name} (self)` : assigner.name}
+            </span>
+          ) : <span className="text-stone-400">Not recorded</span>)}
           {row('Due', (
             <span className={overdue ? 'font-semibold text-red-700' : task.dueDate === today() ? 'font-semibold text-amber-700' : ''}>
               {task.dueDate === today() ? 'Today' : formatDate(task.dueDate)}
@@ -461,6 +469,15 @@ export function TaskDrawer({
             <p className="mt-1 whitespace-pre-line text-sm text-stone-700">{task.doneNote || <span className="text-stone-400">No done note.</span>}</p>
           </div>
         )}
+
+        <div>
+          <p className="label mb-2">Daily updates</p>
+          <PhaseComments
+            subject="task" subjectId={task.id} phases={TASK_STATUSES} current={task.status}
+            label={(s) => TASK_STATUS_LABELS[s as TaskStatus] ?? s}
+            placeholder={task.assigneeId === user.id ? 'What got done today, and what is next?' : 'Add a note on this task…'}
+          />
+        </div>
 
         {history.length > 0 && (
           <div>

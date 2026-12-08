@@ -1,4 +1,5 @@
 import { DocNumberField } from './DocNumber'
+import { partyOf } from '../../domain/party'
 import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../../api/client'
@@ -29,7 +30,7 @@ export function ScopeEditor({ initial }: { initial: Quotation }) {
   const [deleting, setDeleting] = useState(false)
 
   const project = db.projects.find((p) => p.id === draft.projectId)!
-  const client = db.clients.find((c) => c.id === draft.clientId)
+  const client = partyOf(db, project)
   const locked = draft.status === 'Accepted'
   const readOnly = !access.canEdit(draft.kind) || locked
   const defaults = db.settings.documents

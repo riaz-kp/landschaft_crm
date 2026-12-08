@@ -190,7 +190,7 @@ export function PhotoGallery({ projectId: fixedProject }: { projectId?: ID }) {
                           <Link to={`/projects/${report.projectId}`} className="block truncate font-semibold text-stone-900 hover:text-brand-700">{p?.name}</Link>
                           <p className="truncate text-xs text-stone-500"><SiteName name={report.siteLocation} /> · {foreman(report.foremanId)}</p>
                         </div>
-                        <Link to={`/execution/reports/${report.id}`} className="text-xs font-semibold text-brand-700 hover:text-brand-800">Daily report</Link>
+                        <Link to={`/daily-reports/${report.id}`} className="text-xs font-semibold text-brand-700 hover:text-brand-800">Daily report</Link>
                       </header>
                       <div className={`grid gap-px bg-stone-100 ${sessions.length === 2 ? 'sm:grid-cols-2' : ''}`}>
                         {sessions.map((s) => {
@@ -264,8 +264,8 @@ export function Gallery() {
   return (
     <div>
       <PageHeader
-        title="Site Gallery"
-        subtitle="Every project's daily site photos in one place — taken by the foremen each morning and evening. Filter by project, date and session."
+        title="Site Photos"
+        subtitle="The photos from the daily reports, every project in one place — taken by the foremen in the morning and evening. Filter by project, date and session."
       />
       <PhotoGallery />
     </div>

@@ -9,13 +9,14 @@ import { PeriodSwitch, useDashboardPeriod } from '../../components/PeriodSwitch'
 import {
   PageHeader, Section, StatTile, StatusBadge, Table, EmptyState, ProgressBar,
 } from '../../components/ui'
+import { isConfirmed } from '../../domain/projectInfo'
 
 /** Design Director / PM / team member view. */
 export function DesignDashboard() {
   const db = useDb()
   const { user, roleKey } = useSession()
 
-  const designProjects = db.projects.filter((p) => p.services.design && p.status !== 'Completed')
+  const designProjects = db.projects.filter((p) => isConfirmed(p) && p.services.design && p.status !== 'Completed')
   // A PM or team member only sees what is actually theirs.
   const mine = roleKey === 'design_director'
     ? designProjects

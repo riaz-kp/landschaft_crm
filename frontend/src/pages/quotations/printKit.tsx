@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { BrandLogo, BrandMark, BrandWordmark } from '../../components/Logo'
 import { BRAND } from '../../components/brand'
@@ -7,6 +7,7 @@ import { formatDate } from '../../domain/format'
 import type { Client, DocumentSettings, Project, Quotation } from '../../domain/types'
 import { layOut, usePages, type Block } from './paginate'
 import { editPath, useQuoteAccess } from './access'
+import { SendDocDialog } from './SendDoc'
 
 /**
  * The company's printed stationery, shared by every commercial document: A4
@@ -64,6 +65,12 @@ export function PrintShell({ quote, project, client, settings, title, cover, blo
   const navigate = useNavigate()
   const { canEdit } = useQuoteAccess()
   const [printing, setPrinting] = useState(false)
+  // Opened from a document's "Send on WhatsApp" (?send=whatsapp): the dialog comes up straight away.
+  const [params, setParams] = useSearchParams()
+  const [sending, setSending] = useState(() => params.get('send') === 'whatsapp')
+  useEffect(() => {
+    if (params.has('send')) setParams({}, { replace: true })
+  }, [])
   const [zoom, setZoom] = useState(1)
   const total = pages.length + 1
   const details = [quote.number, client?.name, [project.name, place(project.siteLocation)].filter(Boolean).join(', ')]
@@ -113,6 +120,9 @@ export function PrintShell({ quote, project, client, settings, title, cover, blo
           {canEdit(quote.kind) && (
             <Link to={editPath(quote)} className="btn-secondary shrink-0 py-1.5"><Icon name="edit" className="h-4 w-4" /> Edit</Link>
           )}
+          <button type="button" className="btn-secondary shrink-0 py-1.5" onClick={() => setSending(true)} title="Send the PDF to the client on WhatsApp" aria-label="Send on WhatsApp">
+            <Icon name="chat" className="h-4 w-4" /><span className="hidden sm:inline">WhatsApp</span>
+          </button>
           <button type="button" className="btn-primary shrink-0 py-1.5" onClick={() => void print()} disabled={!ready || printing}>
             <Icon name="doc" className="h-4 w-4" />
             {printing ? 'Loading images…' : <><span className="hidden sm:inline">Print / Save as PDF</span><span className="sm:hidden">Print</span></>}
@@ -121,6 +131,9 @@ export function PrintShell({ quote, project, client, settings, title, cover, blo
       </div>
 
       {measure}
+      {sending && (
+        <SendDocDialog quote={quote} project={project} client={client} sheet={sheet} ready={ready} onClose={() => setSending(false)} />
+      )}
 
       <div ref={sheet} className="quote-sheet mx-auto py-6" style={{ ['--zoom' as string]: zoom, width: PAGE_W }}>
         <Page>

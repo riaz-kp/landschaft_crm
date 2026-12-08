@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import { useDb } from '../../state/useDb'
 import { usePermissions } from '../../state/permissions'
@@ -8,12 +9,12 @@ import { DESIGN_PHASES, PHASE_LABELS, type Settings, type SlabDue } from '../../
 import { SLAB_DUE_LABELS } from '../../domain/workflow'
 import { DEFAULT_DESIGN_SPLIT, DESIGN_PAYMENT_POINTS } from '../../domain/designPhases'
 import {
-  PageHeader, Section, Field, Checkbox, Badge, ProgressBar, Modal,
+  PageHeader, Section, Field, Checkbox, Badge, ProgressBar, Modal, Tabs,
 } from '../../components/ui'
 import { Icon } from '../../components/Icon'
 import { TimeInput } from '../../components/TimeInput'
 import { workerSkills } from '../../domain/workers'
-import { formatDuration, minutesBetween } from '../../domain/format'
+import { formatCurrency, formatDuration, minutesBetween } from '../../domain/format'
 import { DEMO_MODE } from '../../lib/supabase'
 import { resetDemo } from '../../data/demo'
 import { useSession } from '../../state/session'
@@ -21,11 +22,29 @@ import {
   collectionLabel, downloadBackup, makeBackup, readBackup, restoreBackup, restorePlan, type BackupFile,
 } from '../../data/backup'
 import { formatDateLong } from '../../domain/format'
+import { taAmount, taRuleText } from '../../domain/ta'
 
 /** The company's standard design payment structure. */
 const SPLIT_PRESETS: { label: string; split: Settings['designPaymentSplit'] }[] = [
   { label: 'Standard — 50 / 20 / 10 / 10 / 10', split: { ...DEFAULT_DESIGN_SPLIT } },
 ]
+
+type SettingsTab =
+  | 'permissions' | 'hours' | 'design' | 'slabs' | 'ta' | 'reports' | 'skills' | 'maintenance' | 'documents' | 'backup' | 'demo'
+
+const TAB_LABELS: Record<SettingsTab, string> = {
+  permissions: 'Roles & Permissions',
+  hours: 'Working Hours',
+  design: 'Design Payments',
+  slabs: 'Execution Slabs',
+  ta: 'TA',
+  reports: 'Daily Work Report',
+  skills: 'Worker Skills',
+  maintenance: 'Maintenance',
+  documents: 'BOQ & Quotation',
+  backup: 'Backup & Restore',
+  demo: 'Demo Data',
+}
 
 /**
  * Everything the client asked to stay flexible rather than be assumed —
@@ -37,6 +56,13 @@ export function SettingsPage() {
   const editable = can('Settings', 'edit')
   const [draft, setDraft] = useState<Settings>(() => structuredClone(db.settings))
   const [saved, setSaved] = useState(false)
+  // Each section is its own tab; ?tab=documents opens one directly and survives a reload.
+  const [params, setParams] = useSearchParams()
+  const tabKeys = (Object.keys(TAB_LABELS) as SettingsTab[])
+    .filter((key) => (key !== 'backup' || editable) && (key !== 'demo' || DEMO_MODE))
+  const asked = params.get('tab') as SettingsTab | null
+  const tab: SettingsTab = asked && tabKeys.includes(asked) ? asked : 'permissions'
+  const setTab = (key: SettingsTab) => setParams(key === 'permissions' ? {} : { tab: key }, { replace: true })
 
   const splitTotal = DESIGN_PHASES.reduce((sum, key) => sum + draft.designPaymentSplit[key], 0)
   const splitOk = splitTotal === 100
@@ -56,6 +82,8 @@ export function SettingsPage() {
     : !slabsOk ? 'the execution slabs must each have a name and total 100%'
     : !stagesOk ? 'the quotation payment stages must total 100%'
     : hoursError ? hoursError.toLowerCase() : null
+  // The tab to fix it on.
+  const problemTab: SettingsTab | null = !splitOk ? 'design' : !slabsOk ? 'slabs' : !stagesOk ? 'documents' : hoursError ? 'hours' : null
   const valid = !problem
 
   const patch = (changes: Partial<Settings>) => {
@@ -83,7 +111,9 @@ export function SettingsPage() {
         actions={!editable && <Badge tone="stone">Read only for your role</Badge>}
       />
 
-      <Section
+      <Tabs<SettingsTab> tabs={tabKeys.map((key) => ({ key, label: TAB_LABELS[key] }))} active={tab} onChange={setTab} />
+
+      {tab === 'permissions' && <Section
         title="Roles & Permissions"
         description="Tick what each role may view, create, edit and delete in every module. Changes apply to everyone with that role once saved."
         className="mb-6"
@@ -95,9 +125,9 @@ export function SettingsPage() {
             disabled={!editable}
           />
         </div>
-      </Section>
+      </Section>}
 
-      <Section
+      {tab === 'hours' && <Section
         title="Working Hours"
         description="The normal working day. Marking someone present in Attendance fills these in as their time in and out — any day can still be changed there."
         className="mb-6"
@@ -133,9 +163,9 @@ export function SettingsPage() {
             </p>
           )}
         </div>
-      </Section>
+      </Section>}
 
-      <Section
+      {tab === 'design' && <Section
         title="Design Payment Structure"
         description="How the design value is split across the five phases. Each phase is collected up front: the concept as the advance once the scope is confirmed, the presentation once the concept is finished, each detailing phase once the one before is finished, and the documentation last. Must total 100%."
         className="mb-6"
@@ -200,9 +230,9 @@ export function SettingsPage() {
             </p>
           )}
         </div>
-      </Section>
+      </Section>}
 
-      <Section
+      {tab === 'slabs' && <Section
         title="Execution Payment Slabs"
         description="The stages Accounts collects an execution project's value in, in order: each slab's name, the point it falls due, and its share. Accounts is told on their bell as soon as a project reaches that point. Must total 100%."
         className="mb-6"
@@ -260,49 +290,60 @@ export function SettingsPage() {
             <p className="mt-2 text-sm text-red-700">Every slab needs a name, and the slabs must total exactly 100% before they can be saved.</p>
           )}
         </div>
-      </Section>
+      </Section>}
 
-      <Section
+      {tab === 'ta' && <Section
         title="TA"
-        description="The client's own term, kept as-is. No calculation is assumed until a rate is set."
+        description="Travel allowance for the execution workers and foremen, from the km the foreman records on each daily report. It is added to their pay."
         className="mb-6"
       >
         <div className="space-y-4 px-5 py-5">
           <Checkbox
             checked={draft.taEnabled}
             disabled={!editable}
-            label="Calculate a TA amount from the recorded distance"
+            label="Pay TA on the recorded distance"
             onChange={(taEnabled) => patch({ taEnabled })}
           />
           {draft.taEnabled && (
-            <Field label="Rate per km" hint="Applied to the distance each foreman records per worker.">
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-stone-500">₹</span>
-                <input
-                  type="number" min={0} disabled={!editable} value={draft.taRatePerKm}
-                  onChange={(e) => patch({ taRatePerKm: Math.max(0, Number(e.target.value)) })}
-                  className="input w-32"
-                />
-                <span className="text-sm text-stone-500">per km</span>
-              </div>
-            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Rate per km" hint="For each km past the free distance.">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-stone-500">₹</span>
+                  <input
+                    type="number" min={0} step={0.5} disabled={!editable} value={draft.taRatePerKm}
+                    onChange={(e) => patch({ taRatePerKm: Math.max(0, Number(e.target.value)) })}
+                    className="input w-32"
+                  />
+                  <span className="text-sm text-stone-500">per km</span>
+                </div>
+              </Field>
+              <Field label="Free distance a day" hint="TA starts after this many km in a day. 0 pays from the first km.">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number" min={0} disabled={!editable} value={draft.taFreeKm}
+                    onChange={(e) => patch({ taFreeKm: Math.max(0, Number(e.target.value)) })}
+                    className="input w-32"
+                  />
+                  <span className="text-sm text-stone-500">km</span>
+                </div>
+              </Field>
+              <p className="rounded-xl bg-stone-50 px-3 py-2.5 text-sm text-stone-600 sm:col-span-2">
+                {taRuleText(draft)}. A worker who travels 45 km in a day gets {formatCurrency(taAmount(45, draft))}; 25 km gets {formatCurrency(taAmount(25, draft))}.
+                Two sites on one day count as one day's distance. It shows on the worker's Wages tab, the weekly attendance report and the foreman's Pay screen.
+              </p>
+            </div>
           )}
           {!draft.taEnabled && (
             <p className="text-sm text-stone-500">
-              Foremen still record distance per worker; the system simply does not price it.
+              Foremen still record distance; no TA is worked out or added to pay.
             </p>
           )}
         </div>
-      </Section>
+      </Section>}
 
-      <Section title="Daily Work Report" className="mb-6">
+      {tab === 'reports' && <Section title="Daily Work Report" className="mb-6">
         <div className="space-y-4 px-5 py-5">
-          <Checkbox
-            checked={draft.photosMandatory}
-            disabled={!editable}
-            label="Require a morning and an evening site photo before a report can be submitted"
-            onChange={(photosMandatory) => patch({ photosMandatory })}
-          />
+          <p className="text-sm text-stone-500">Nothing on the report is required: a foreman can submit with whatever they have, and the Execution PM sends it back if something is missing.</p>
           <div className="rounded-xl border border-stone-200 bg-stone-50/60 p-4">
             <p className="label">Photo compression</p>
             <p className="mt-1 text-xs text-stone-500">
@@ -343,11 +384,11 @@ export function SettingsPage() {
             </p>
           </div>
         </div>
-      </Section>
+      </Section>}
 
-      <WorkerSkills editable={editable || can('Employees', 'edit')} />
+      {tab === 'skills' && <WorkerSkills editable={editable || can('Employees', 'edit')} />}
 
-      <Section title="Maintenance" className="mb-6">
+      {tab === 'maintenance' && <Section title="Maintenance" className="mb-6">
         <div className="px-5 py-5">
           <Field label="Free maintenance period" hint="Runs from handover, before any AMC begins.">
             <div className="flex items-center gap-2">
@@ -360,11 +401,13 @@ export function SettingsPage() {
             </div>
           </Field>
         </div>
-      </Section>
+      </Section>}
 
-      <DocumentSettingsSection value={draft.documents} onChange={(documents) => patch({ documents })} disabled={!editable} />
+      {tab === 'documents' && (
+        <DocumentSettingsSection value={draft.documents} onChange={(documents) => patch({ documents })} disabled={!editable} />
+      )}
 
-      {editable && <BackupRestore />}
+      {tab === 'backup' && editable && <BackupRestore />}
 
       {editable && (dirty || saved) && (
         <div className="fixed inset-x-0 bottom-[calc(3.75rem+env(safe-area-inset-bottom))] z-30 border-t border-stone-200 bg-white/95 backdrop-blur lg:bottom-0 lg:left-64">
@@ -376,6 +419,11 @@ export function SettingsPage() {
             ) : (
               <span className="text-sm text-stone-600">
                 You have unsaved changes{problem && <span className="font-medium text-red-700"> — {problem}</span>}.
+                {problemTab && problemTab !== tab && (
+                  <button type="button" onClick={() => setTab(problemTab)} className="ml-1.5 font-semibold text-brand-700 hover:underline">
+                    Go to {TAB_LABELS[problemTab]}
+                  </button>
+                )}
               </span>
             )}
             <div className="flex gap-2">
@@ -390,8 +438,8 @@ export function SettingsPage() {
         </div>
       )}
 
-      {DEMO_MODE && (
-        <Section title="Demo Data" description="Restore the sample data." className="mt-8">
+      {tab === 'demo' && DEMO_MODE && (
+        <Section title="Demo Data" description="Restore the sample data." className="mb-6">
           <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-5">
             <p className="text-sm text-stone-500">
               Reports you submit and projects you create in the demo are kept in this browser.

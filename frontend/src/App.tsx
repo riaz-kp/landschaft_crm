@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { useSession } from './state/session'
 import { AdminShell } from './shells/AdminShell'
 import { FieldShell } from './shells/FieldShell'
@@ -61,6 +61,12 @@ const FieldPay = lazy(() => import('./pages/field/FieldMe').then((m) => ({ defau
 const FieldProfile = lazy(() => import('./pages/field/FieldMe').then((m) => ({ default: m.FieldProfile })))
 
 /** Foremen are confined to the field app; everyone else is kept out of it. */
+/** A report link from before Daily Reports had its own section. */
+function OldReportLink() {
+  const { reportId } = useParams()
+  return <Navigate to={`/daily-reports/${reportId}`} replace />
+}
+
 function RoleRouting({ children }: { children: React.ReactNode }) {
   const { roleKey } = useSession()
   const { pathname } = useLocation()
@@ -135,8 +141,12 @@ export function App() {
           <Route path="/execution/hardscape" element={<ExecutionPhasePage phase="hardscape" />} />
           <Route path="/execution/softscape" element={<ExecutionPhasePage phase="softscape" />} />
           <Route path="/execution/mep" element={<ExecutionPhasePage phase="mep" />} />
-          <Route path="/execution/reports" element={<DailyWorkReports />} />
-          <Route path="/execution/reports/:reportId" element={<ReportReview />} />
+          <Route path="/daily-reports" element={<DailyWorkReports />} />
+          <Route path="/daily-reports/photos" element={<Gallery />} />
+          <Route path="/daily-reports/:reportId" element={<ReportReview />} />
+          {/* Old addresses, from links and notifications sent before Daily Reports had its own section. */}
+          <Route path="/execution/reports" element={<Navigate to="/daily-reports" replace />} />
+          <Route path="/execution/reports/:reportId" element={<OldReportLink />} />
           {/* Maintenance moved out of Execution into its own AMC department. */}
           <Route path="/execution/maintenance" element={<Navigate to="/amc" replace />} />
 
@@ -156,7 +166,7 @@ export function App() {
           <Route path="/employees/work-reports" element={<WorkReports />} />
           <Route path="/employees/:employeeId" element={<EmployeeDetail />} />
 
-          <Route path="/gallery" element={<Gallery />} />
+          <Route path="/gallery" element={<Navigate to="/daily-reports/photos" replace />} />
           <Route path="/documents" element={<Documents />} />
           <Route path="/calendar" element={<CalendarPage />} />
           <Route path="/reports" element={<ReportsPage />} />

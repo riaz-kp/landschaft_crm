@@ -5,6 +5,7 @@ import { useSession } from '../../state/session'
 import { formatCurrency, formatDate, today } from '../../domain/format'
 import { daysOfMonth, indexRegister, indexWorkerReports, isOffDay, resolveDay, totalsFor } from '../../domain/attendance'
 import { PAY_TONE, paySummary, type PaySummary } from '../../domain/pay'
+import { taEarned, taRuleText } from '../../domain/ta'
 import type { ID, PayRecord, PayType, PersonKind } from '../../domain/types'
 import { Badge, ConfirmDialog, EmptyState, Field, FormError, Modal, Section, StatTile, Table } from '../../components/ui'
 import { Icon } from '../../components/Icon'
@@ -28,7 +29,11 @@ export function useMonthPay(kind: PersonKind, personId: ID, month: string, rate:
   ).days
   const workingDays = days.filter((d) => !isOffDay(d, db.settings.holidays)).length
   const records = db.payRecords.filter((r) => r.kind === kind && r.personId === personId)
-  return { ...paySummary({ records, month, daysWorked: worked, workingDays, ...rate }), daysWorked: worked, workingDays }
+  // TA from the km on this month's daily reports: the workers' rows, and the foreman's own line.
+  const ta = db.settings.taEnabled
+    ? { ...taEarned(db.reports, kind, personId, days[0], days[days.length - 1], db.settings), rule: taRuleText(db.settings) }
+    : undefined
+  return { ...paySummary({ records, month, daysWorked: worked, workingDays, ...rate, ta }), daysWorked: worked, workingDays }
 }
 
 function shift(month: string, delta: number): string {
@@ -67,12 +72,17 @@ export function PersonPayments({
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+      <div className={`grid grid-cols-2 gap-4 ${db.settings.taEnabled ? 'lg:grid-cols-6' : 'lg:grid-cols-5'}`}>
         <StatTile label="Days Worked" value={s.daysWorked} sub={`of ${s.workingDays} working days`} icon="calendar" />
         <StatTile label={month === today().slice(0, 7) ? 'Earned So Far' : 'Earned'} value={formatCurrency(s.earned)} tone="green" icon="rupee" sub={s.basis} />
+        {db.settings.taEnabled && (
+          <StatTile label="TA Earned" value={formatCurrency(s.taEarned)} tone={s.taEarned ? 'blue' : 'stone'} icon="map" sub={s.taBasis ?? `No travel past ${db.settings.taFreeKm} km recorded`} />
+        )}
         <StatTile label={kind === 'worker' ? 'Wages Paid' : 'Salary Paid'} value={formatCurrency(s.paid)} tone="blue" icon="check" />
         <StatTile label="Advances" value={formatCurrency(s.advances)} tone={s.advances ? 'amber' : 'stone'} icon="wallet" />
-        <StatTile label={s.balance >= 0 ? 'Balance Due' : 'Overpaid'} value={formatCurrency(Math.abs(s.balance))} tone={s.balance > 0 ? 'clay' : 'stone'} icon="wallet" sub={s.ta || s.bonus ? `+ ${formatCurrency(s.ta + s.bonus)} TA / bonus paid` : undefined} />
+        <StatTile label={s.balance >= 0 ? 'Balance Due' : 'Overpaid'} value={formatCurrency(Math.abs(s.balance))} tone={s.balance > 0 ? 'clay' : 'stone'} icon="wallet" sub={db.settings.taEnabled
+          ? (s.ta ? `TA paid ${formatCurrency(s.ta)} is set against TA earned` : s.bonus ? `+ ${formatCurrency(s.bonus)} bonus paid` : undefined)
+          : (s.ta || s.bonus ? `+ ${formatCurrency(s.ta + s.bonus)} TA / bonus paid` : undefined)} />
       </div>
 
       <Section title="Payments" description={`${records.length} recorded`}>

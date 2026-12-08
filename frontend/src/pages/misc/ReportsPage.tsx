@@ -17,6 +17,7 @@ import { Icon } from '../../components/Icon'
 import { RUPEES, excelDate, exportWorkbook, sheet } from '../../components/excel'
 import { SearchSelect } from '../../components/SearchSelect'
 import { clientOptions, employeeOptions } from '../../components/pickerOptions'
+import { isConfirmed } from '../../domain/projectInfo'
 
 const PERIODS: PeriodKey[] = ['today', 'week', 'month', 'lastMonth', 'quarter', 'year', 'all', 'custom']
 const STATUSES: ProjectStatus[] = ['Planning', 'In Progress', 'On Hold', 'Completed']
@@ -59,7 +60,8 @@ export function ReportsPage() {
 
   // The project filters (everything except dates) decide which projects the rest of the report covers.
   const baseMatch = (p: Project) =>
-    (!f.service || Boolean(p.services[f.service]))
+    isConfirmed(p)
+    && (!f.service || Boolean(p.services[f.service]))
     && (!f.category || p.category === f.category)
     && (!f.status || p.status === f.status)
     && (!f.managerId || p.projectManagerId === f.managerId)

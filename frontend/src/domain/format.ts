@@ -94,7 +94,9 @@ export function initials(name: string): string {
 
 /** wa.me wants digits only, country code included. `text` pre-fills the message. */
 export function whatsappUrl(number: string, text?: string): string {
-  const base = `https://wa.me/${number.replace(/\D/g, '')}`
+  // wa.me needs the country code: a 10-digit Indian number (or one written 0XXXXXXXXXX) gets 91.
+  const digits = number.replace(/\D/g, '').replace(/^0(?=\d{10}$)/, '')
+  const base = `https://wa.me/${digits.length === 10 ? `91${digits}` : digits}`
   return text ? `${base}?text=${encodeURIComponent(text)}` : base
 }
 

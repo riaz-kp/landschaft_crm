@@ -74,13 +74,28 @@ export const WORKFLOW: WorkflowStep[] = [
     // Stored as civilDone from when the last design phase was civil work.
     key: 'civilDone', stage: 'Design', label: 'Design documentation completed',
     owners: DESIGN_ROLES, notify: ['execution_head', 'execution_pm', 'ceo'],
-    notice: () => 'Design documentation completed — prepare the execution quotation for the client',
+    notice: (p) => p.services.execution
+      ? 'Design documentation completed — send the BOQ, and prepare the execution quotation for the client'
+      : 'Design documentation completed — send the BOQ to the client',
+    applies: designed,
+  },
+  {
+    // The design ends with the BOQ going to the client.
+    key: 'boqSent', stage: 'Design', label: 'BOQ sent to the client',
+    owners: DESIGN_ROLES, notify: ['ceo'],
+    notice: () => 'BOQ sent to the client',
     applies: designed,
   },
   {
     key: 'quotationSent', stage: 'Execution', label: 'Execution quotation sent to the client',
     owners: EXECUTION_ROLES, notify: ['ceo'],
     notice: () => 'Execution quotation sent to the client',
+    applies: executed,
+  },
+  {
+    key: 'quotationApproved', stage: 'Execution', label: 'Quotation approved by the client',
+    owners: EXECUTION_ROLES, notify: ['ceo', 'execution_head'],
+    notice: () => 'Quotation approved by the client — plan the start of work',
     applies: executed,
   },
   {

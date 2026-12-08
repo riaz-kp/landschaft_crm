@@ -25,6 +25,27 @@ export function suggestProjectCode(projects: Project[], year = new Date().getFul
   return `${prefix}${highest + 1}`
 }
 
+/**
+ * A code for an enquiry opened from a lead: ENQ-1, ENQ-2… It takes no number
+ * from the company's series; the project gets its LND code once the lead is won.
+ */
+export function suggestEnquiryCode(projects: Project[]): string {
+  const highest = projects
+    .map((p) => normaliseCode(p.code).match(/^ENQ-(\d+)$/)?.[1])
+    .filter((n): n is string => Boolean(n))
+    .reduce((max, n) => Math.max(max, Number(n)), 0)
+  return `ENQ-${highest + 1}`
+}
+
+/**
+ * A project that counts: not an enquiry opened from a lead that is not won
+ * yet. Projects, the dashboards and the reports list only these.
+ */
+export const isConfirmed = (p: Pick<Project, 'enquiry'>) => !p.enquiry
+
+/** An enquiry's stand-in code, rather than one from the company's series. */
+export const isEnquiryCode = (code: string) => /^ENQ-\d+$/.test(normaliseCode(code))
+
 /** The project already using this code, if any. */
 export function codeOwner(projects: Project[], code: string, exceptId?: ID): Project | undefined {
   const wanted = normaliseCode(code)

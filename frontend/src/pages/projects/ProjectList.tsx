@@ -8,7 +8,7 @@ import { useSort, type SortOption } from '../../components/SortControl'
 import { daysBetween, formatCurrency, formatDate, today } from '../../domain/format'
 import { amcProgress, describeSchedule, occurrencesFor } from '../../domain/amc'
 import { PROJECT_CATEGORIES, type Project, type ProjectCategory } from '../../domain/types'
-import { formatArea } from '../../domain/projectInfo'
+import { formatArea, isConfirmed } from '../../domain/projectInfo'
 import {
   PageHeader, Section, StatusBadge, SiteName, Table, EmptyState, Badge, Pills,
 } from '../../components/ui'
@@ -64,7 +64,7 @@ export function ProjectList({ scope }: { scope: 'all' | 'design' | 'execution' |
   ]
   const { sort, control: sortControl } = useSort(`projects-${scope}`, sortOptions)
 
-  const inSection = db.projects.filter((p) => {
+  const inSection = db.projects.filter(isConfirmed).filter((p) => {
     if (scope === 'design') return p.services.design
     if (scope === 'execution') return p.services.execution
     if (scope === 'amc') return p.services.amc || db.maintenance.some((m) => m.projectId === p.id && m.type === 'AMC')

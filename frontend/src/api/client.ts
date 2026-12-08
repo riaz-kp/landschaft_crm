@@ -9,7 +9,7 @@
 import type {
   AttendanceEntry, ChatMessage, Clarification, Client, Consultation, ConsultationStatus,
   DailyWorkReport, DocumentRecord, Employee, ID, Issue, LatLng, Lead, MaintenanceRecord, PayRecord, Payment, PaymentFollowUp, PersonKind,
-  ProjectMessage, Reminder, AreaUnit, ClientDocKey, ClientDocTick, ProjectCategory, ProjectPositioning, FeeBasis, NextAction, WorkflowStepKey,
+  ProjectMessage, Reminder, AreaUnit, Comment, ClientDocKey, ClientDocTick, ProjectCategory, ProjectPositioning, FeeBasis, NextAction, WorkflowStepKey,
   Project, Quotation, Settings, DesignPhaseKey, Material, SiteVisit, Task, Worker, VisitFile, VisitPhoto,
 } from '../domain/types'
 import { adapter } from './storeAdapter'
@@ -44,6 +44,10 @@ export interface NewProjectInput {
   /** Files and links attached to the client documents as the project is opened. */
   clientDocFiles?: { key: ClientDocKey; name: string; file?: string; sizeKb?: number }[]
   services: { design: boolean; execution: boolean; amc: boolean }
+  /** Set when the project is opened from a lead, for its scope or quotation. */
+  leadId?: ID
+  /** Opened as an enquiry: kept out of Projects until the lead is won. */
+  enquiry?: boolean
   /** The AMC contract created alongside the project when AMC is sold. */
   amc?: Omit<MaintenanceRecord, 'id' | 'projectId' | 'type' | 'visits'>
   designPhases: Record<DesignPhaseKey, boolean>
@@ -72,8 +76,17 @@ interface Crud<T extends { id: ID }, New = Omit<T, 'id'>> {
   remove(id: ID): void
 }
 
-/** What a manager can change on one person's day in the attendance register. */
-export type AttendancePatch = Partial<Pick<AttendanceEntry, 'status' | 'checkIn' | 'checkOut' | 'otHours'>>
+/** What a manager can change on one person's day in the attendance register (or the person, marking their own). */
+export type AttendancePatch = Partial<Pick<AttendanceEntry, 'status' | 'checkIn' | 'checkOut' | 'otHours' | 'selfMarked'>>
+
+/** What a lead's enquiry project is opened with, for its scope (design) or quotation (execution). */
+export interface EnquiryInput {
+  name: string
+  services: { design: boolean; execution: boolean; amc: boolean }
+  siteLocation: string
+  siteCoords?: LatLng
+  projectManagerId: ID
+}
 
 export interface Api {
   projects: {
@@ -105,8 +118,21 @@ export interface Api {
     setOt(reportId: ID, hours: number): void
   }
   leads: Crud<Lead, Omit<Lead, 'id' | 'createdAt'>> & {
-    setStatus(leadId: ID, status: Lead['status']): void
-    convert(leadId: ID): Client
+    /** Won confirms the lead's enquiry projects: they get its client (made then if needed) and appear in Projects. */
+    setStatus(leadId: ID, status: Lead['status'], by?: ID): void
+    /** Makes a client from the lead and marks it won, confirming its enquiry projects. */
+    convert(leadId: ID, by?: ID): Client
+    /**
+     * Opens a project for the lead's scope or quotation, as an enquiry: kept
+     * out of Projects, the dashboards and the reports until the lead is won.
+     */
+    openEnquiry(leadId: ID, input: EnquiryInput, by: ID): Project
+  }
+  /** Comments on a lead or a task, each filed under the stage it was written in. */
+  comments: {
+    add(input: Pick<Comment, 'subject' | 'subjectId' | 'phase' | 'text'>, by: ID): Comment
+    edit(commentId: ID, text: string): void
+    remove(commentId: ID): void
   }
   clients: Crud<Client, Omit<Client, 'id' | 'createdAt'>>
   clarifications: {

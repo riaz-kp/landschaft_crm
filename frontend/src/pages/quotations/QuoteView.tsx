@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { partyOf } from '../../domain/party'
 import { Link, useParams } from 'react-router-dom'
 import { useDb } from '../../state/useDb'
 import { Icon } from '../../components/Icon'
@@ -16,6 +17,7 @@ import { editPath, pdfPath, useQuoteAccess } from './access'
 import { SpecText } from './editors'
 import { CREAM, Card, Num, PaymentCard } from './viewKit'
 import { ScopeView } from './ScopeView'
+import { SendDocLink } from './SendDoc'
 
 /** Opens the document named in the URL as a page that fits any screen. */
 export function QuoteViewPage() {
@@ -26,7 +28,7 @@ export function QuoteViewPage() {
   if (!quote || !project) {
     return <EmptyState title="Document not found." hint="It may have been deleted." icon="doc" />
   }
-  const client = db.clients.find((c) => c.id === project.clientId)
+  const client = partyOf(db, project)
   if (quote.kind === 'Scope') return <ScopeView quote={quote} project={project} client={client} settings={db.settings.documents} />
   return <QuoteView quote={quote} project={project} client={client} settings={db.settings.documents} />
 }
@@ -56,6 +58,7 @@ function QuoteView({ quote, project, client, settings }: { quote: Quotation; pro
     <div className="mx-auto max-w-4xl space-y-5 pb-16">
       <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex flex-wrap items-center gap-2">
+          <SendDocLink quote={quote} />
           {canEdit(quote.kind) && <Link to={editPath(quote)} className="btn-secondary"><Icon name="edit" className="h-4 w-4" /> Edit</Link>}
           <Link to={pdfPath(quote)} className="btn-primary"><Icon name="doc" className="h-4 w-4" /> PDF view</Link>
         </div>

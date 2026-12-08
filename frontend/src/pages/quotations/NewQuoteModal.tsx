@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { partyOf } from '../../domain/party'
 import { useDb } from '../../state/useDb'
 import { Field, FormError, Modal } from '../../components/ui'
 import { SearchSelect } from '../../components/SearchSelect'
@@ -85,7 +86,7 @@ export function NewQuoteModal({ projectId, kind: wanted, onClose }: { projectId?
               })}
             </div>
             <p className="mt-2 text-xs text-stone-500">
-              {projectType(project)} · {db.clients.find((c) => c.id === project.clientId)?.name}
+              {projectType(project)} · {partyOf(db, project)?.name}
               {project.plantsProject ? ` · plants from “${project.plantsProject.name}”` : ' · not linked to the plants app yet'}
             </p>
           </div>

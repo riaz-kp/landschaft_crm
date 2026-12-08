@@ -9,6 +9,7 @@ import {
   PageHeader, Section, StatTile, StatusBadge, SiteName, Table, EmptyState,
 } from '../../components/ui'
 import { Icon } from '../../components/Icon'
+import { isConfirmed } from '../../domain/projectInfo'
 
 /**
  * The execution dashboard from §16 — Thameem and Jidhin's landing screen.
@@ -20,7 +21,7 @@ export function ExecutionDashboard() {
   const date = today()
 
   const executionProjects = db.projects.filter(
-    (p) => p.services.execution && p.status !== 'Completed',
+    (p) => isConfirmed(p) && p.services.execution && p.status !== 'Completed',
   )
   const { period, range } = useDashboardPeriod()
   const when = periodPhrase(period)
@@ -33,7 +34,7 @@ export function ExecutionDashboard() {
   const workersToday = todaysReports.reduce(
     (sum, r) => sum + r.attendance.filter((a) => a.present).length, 0,
   )
-  const delayed = db.projects.filter((p) => p.delayed && p.status !== 'Completed')
+  const delayed = db.projects.filter((p) => isConfirmed(p) && p.delayed && p.status !== 'Completed')
   const openIssues = db.issues.filter((i) => i.status === 'Open')
   const issuesRaised = db.issues.filter((i) => inRange(i.date, range))
   const completedTasks = db.tasks.filter((t) => t.status === 'Done' && inRange(t.dueDate, range))
@@ -55,14 +56,14 @@ export function ExecutionDashboard() {
           label={period === 'today' ? "Today's Reports" : 'Reports Filed'}
           value={period === 'today' ? `${pad2(filed.length)}/${pad2(activeSites)}` : pad2(filed.length)}
           sub={period === 'today' ? 'Filed against active sites' : `Daily reports ${when}`}
-          to="/execution/reports"
+          to="/daily-reports"
         />
         <StatTile
           label="Pending Reports"
           value={pad2(submitted.length)}
           sub="Awaiting your review"
           tone={submitted.length > 0 ? 'amber' : 'green'}
-          to="/execution/reports"
+          to="/daily-reports"
         />
         <StatTile label={period === 'today' ? 'Workers Today' : 'Worker-Days'} value={pad2(workersToday)} sub={period === 'today' ? undefined : `On site ${when}`} to="/employees/attendance" />
         <StatTile
@@ -76,7 +77,7 @@ export function ExecutionDashboard() {
           value={pad2(openIssues.length)}
           sub={`${issuesRaised.length} raised ${when}`}
           tone={openIssues.length > 0 ? 'red' : 'green'}
-          to="/execution/reports"
+          to="/daily-reports"
         />
         <StatTile label="Completed Tasks" value={pad2(completedTasks.length)} sub={`Due ${when}`} to="/tasks/board" />
         <StatTile
@@ -100,7 +101,7 @@ export function ExecutionDashboard() {
               Reports must be approved before they count toward project progress.
             </p>
           </div>
-          <Link to="/execution/reports" className="btn-secondary shrink-0">Review</Link>
+          <Link to="/daily-reports" className="btn-secondary shrink-0">Review</Link>
         </div>
       )}
 
@@ -108,7 +109,7 @@ export function ExecutionDashboard() {
         <Section
           title={period === 'today' ? "Today's Site Reports" : `Site Reports — ${PERIOD_LABELS[period]}`}
           className="xl:col-span-2"
-          actions={<Link to="/execution/reports" className="text-sm font-semibold text-brand-700">View all</Link>}
+          actions={<Link to="/daily-reports" className="text-sm font-semibold text-brand-700">View all</Link>}
         >
           {todaysReports.length === 0 ? (
             <EmptyState title={`No reports filed ${when} yet.`} />
@@ -119,7 +120,7 @@ export function ExecutionDashboard() {
                 return (
                   <tr key={report.id} className="row-hover">
                     <td className="td font-medium text-stone-900">
-                      <Link to={`/execution/reports/${report.id}`} className="hover:text-brand-700">
+                      <Link to={`/daily-reports/${report.id}`} className="hover:text-brand-700">
                         <SiteName name={report.siteLocation} />
                       </Link>
                       <span className="block text-xs text-stone-400">{project?.code}</span>

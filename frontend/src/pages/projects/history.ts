@@ -119,7 +119,7 @@ export function projectHistory(db: DbShape, projectId: ID, seesMoney: boolean): 
     items.push({
       id: `r-${report.id}`, date: report.date, kind: 'site', icon: 'hammer', byId: report.foremanId,
       title: `Daily site report — ${workers} worker${workers === 1 ? '' : 's'} · ${report.status}`,
-      detail: report.workDone.filter((w) => w.trim()).join('; '), to: `/execution/reports/${report.id}`,
+      detail: report.workDone.filter((w) => w.trim()).join('; '), to: `/daily-reports/${report.id}`,
     })
   }
 
@@ -163,4 +163,19 @@ export function taskHistory(db: DbShape, task: Task): ProjectHistoryItem[] {
   const doneLogged = db.projectLog.some((l) => l.taskId === task.id && l.kind === 'task-done')
   const items = task.status === 'Done' && !doneLogged ? [...logged, doneFromTask(task)] : logged
   return items.sort((a, b) => `${b.date}T${b.time ?? '00:00'}`.localeCompare(`${a.date}T${a.time ?? '00:00'}`))
+}
+
+/**
+ * Who gave the task to the person it is with now: who made it, or who last
+ * handed it over. Tasks from before this was kept on the task are read from
+ * the project history; undefined when neither knows.
+ */
+export function taskAssignerId(db: DbShape, task: Task): string | undefined {
+  if (task.assignedById) return task.assignedById
+  let found: ProjectLogEntry | undefined
+  for (const entry of db.projectLog) {
+    if (entry.taskId !== task.id || (entry.kind !== 'task-created' && entry.kind !== 'task-reassigned')) continue
+    if (!found || entry.at >= found.at) found = entry
+  }
+  return found?.byId
 }

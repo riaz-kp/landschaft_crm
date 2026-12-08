@@ -103,7 +103,7 @@ export function EmployeeWorks({ employee }: { employee: Employee }) {
                 <td className="td max-w-xs truncate">{report.workDone.filter((w) => w.trim()).join('; ') || '—'}</td>
                 <td className="td"><StatusBadge status={report.status} /></td>
                 <td className="td">
-                  <Link to={`/execution/reports/${report.id}`} className="text-sm font-semibold text-brand-700">Open</Link>
+                  <Link to={`/daily-reports/${report.id}`} className="text-sm font-semibold text-brand-700">Open</Link>
                 </td>
               </tr>
             ))}

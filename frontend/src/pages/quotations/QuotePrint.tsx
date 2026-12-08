@@ -1,4 +1,5 @@
 import { useMemo, type CSSProperties, type ReactNode } from 'react'
+import { partyOf } from '../../domain/party'
 import { useParams } from 'react-router-dom'
 import { useDb } from '../../state/useDb'
 import { usePermissions } from '../../state/permissions'
@@ -28,7 +29,7 @@ export function QuotePrint() {
   const { canView } = usePermissions()
   const quote = db.quotations.find((q) => q.id === quoteId)
   const project = quote && db.projects.find((p) => p.id === quote.projectId)
-  const client = project && db.clients.find((c) => c.id === project.clientId)
+  const client = partyOf(db, project)
 
   if (!canView('Projects')) {
     return <Message title="You cannot open this document." />

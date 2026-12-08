@@ -13,6 +13,7 @@ import { ClientFormModal } from './ClientForm'
 import { WorkHistory } from './client/WorkHistory'
 import { Receivables } from './client/Receivables'
 import { DepartmentDesk } from './client/DepartmentDesk'
+import { isConfirmed } from '../../domain/projectInfo'
 
 type Tab = 'history' | 'receivables' | ClientDepartment
 
@@ -31,7 +32,7 @@ export function ClientDetail() {
   }
 
   const lead = db.leads.find((l) => l.id === client.leadId || l.clientId === client.id)
-  const projects = db.projects.filter((p) => p.clientId === client.id)
+  const projects = db.projects.filter((p) => isConfirmed(p) && p.clientId === client.id)
   const money = receivable(db, client.id)
   const openFor = (department: ClientDepartment) =>
     db.clarifications.filter((c) => c.clientId === client.id && c.department === department && c.status === 'Open').length
