@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Icon } from '../../components/Icon'
 import { BrandLogo, BrandMark, BrandWordmark } from '../../components/Logo'
 import { BRAND } from '../../components/brand'
@@ -7,7 +7,7 @@ import { formatDate } from '../../domain/format'
 import type { Client, DocumentSettings, Project, Quotation } from '../../domain/types'
 import { layOut, usePages, type Block } from './paginate'
 import { editPath, useQuoteAccess } from './access'
-import { SendDocButton } from './SendDoc'
+import { SendDocDialog } from './SendDoc'
 
 /**
  * The company's printed stationery, shared by every commercial document: A4
@@ -52,18 +52,25 @@ export function Message({ title }: { title: string }) {
  * A document as A4 pages: the toolbar (back, edit, print), the cover, and the
  * pages `blocks` are laid out on, each with its running head and footer.
  */
-export function PrintShell({ quote, project, client, settings, title, cover, blocks, forClient }: {
+export function PrintShell({ quote, project, client, settings, title, cover, blocks }: {
   quote: Quotation; project: Project; client?: Client; settings: DocumentSettings
   /** The document's title, in the toolbar and the running head. */
   title: string
   cover: ReactNode
   blocks: Block[]
-  /** Opened by the client from the link they were sent: no way back into the CRM, no edit, no sending. */
-  forClient?: boolean
 }) {
   const { measure, pages, ready } = usePages(blocks, CONTENT_W, CAPACITY)
   const sheet = useRef<HTMLDivElement>(null)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const { canEdit } = useQuoteAccess()
   const [printing, setPrinting] = useState(false)
+  // Opened from a document's "Send on WhatsApp" (?send=whatsapp): the dialog comes up straight away.
+  const [params, setParams] = useSearchParams()
+  const [sending, setSending] = useState(() => params.get('send') === 'whatsapp')
+  useEffect(() => {
+    if (params.has('send')) setParams({}, { replace: true })
+  }, [])
   const [zoom, setZoom] = useState(1)
   const total = pages.length + 1
   const details = [quote.number, client?.name, [project.name, place(project.siteLocation)].filter(Boolean).join(', ')]
@@ -86,6 +93,12 @@ export function PrintShell({ quote, project, client, settings, title, cover, blo
     return () => window.removeEventListener('resize', fit)
   }, [])
 
+  // Back to wherever the document was opened from; straight from a link, to the project's documents.
+  const back = () => {
+    if (location.key !== 'default') navigate(-1)
+    else navigate(`/projects/${quote.projectId}?tab=commercial`)
+  }
+
   const print = async () => {
     setPrinting(true)
     await imagesLoaded(sheet.current)
@@ -97,14 +110,19 @@ export function PrintShell({ quote, project, client, settings, title, cover, blo
     <div className="quote-print min-h-screen bg-stone-200/70">
       <div className="print-hidden sticky top-0 z-10 border-b border-stone-200 bg-white/90 backdrop-blur">
         <div className="mx-auto flex max-w-[820px] items-center gap-2 px-3 py-2.5">
-          {forClient ? <BrandMark size={26} /> : <BackButton quote={quote} />}
+          <button type="button" className="btn-icon shrink-0" onClick={back} title="Back" aria-label="Back">
+            <Icon name="back" className="h-4 w-4" />
+          </button>
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-stone-900">{quote.number} <span className="font-normal text-stone-500">· {title}</span></p>
-            <p className="truncate text-xs text-stone-500">
-              {!ready ? 'Laying out pages…' : forClient ? `${total} pages · A4` : `${quote.status} · ${total} pages · A4`}
-            </p>
+            <p className="truncate text-xs text-stone-500">{ready ? `${quote.status} · ${total} pages · A4` : 'Laying out pages…'}</p>
           </div>
-          {!forClient && <StaffActions quote={quote} />}
+          {canEdit(quote.kind) && (
+            <Link to={editPath(quote)} className="btn-secondary shrink-0 py-1.5"><Icon name="edit" className="h-4 w-4" /> Edit</Link>
+          )}
+          <button type="button" className="btn-secondary shrink-0 py-1.5" onClick={() => setSending(true)} title="Send the PDF to the client on WhatsApp" aria-label="Send on WhatsApp">
+            <Icon name="chat" className="h-4 w-4" /><span className="hidden sm:inline">WhatsApp</span>
+          </button>
           <button type="button" className="btn-primary shrink-0 py-1.5" onClick={() => void print()} disabled={!ready || printing}>
             <Icon name="doc" className="h-4 w-4" />
             {printing ? 'Loading images…' : <><span className="hidden sm:inline">Print / Save as PDF</span><span className="sm:hidden">Print</span></>}
@@ -113,6 +131,9 @@ export function PrintShell({ quote, project, client, settings, title, cover, blo
       </div>
 
       {measure}
+      {sending && (
+        <SendDocDialog quote={quote} project={project} client={client} sheet={sheet} ready={ready} onClose={() => setSending(false)} />
+      )}
 
       <div ref={sheet} className="quote-sheet mx-auto py-6" style={{ ['--zoom' as string]: zoom, width: PAGE_W }}>
         <Page>
@@ -130,34 +151,6 @@ export function PrintShell({ quote, project, client, settings, title, cover, blo
         ))}
       </div>
     </div>
-  )
-}
-
-/** Back to wherever the document was opened from; straight from a link, to the project's documents. */
-function BackButton({ quote }: { quote: Quotation }) {
-  const location = useLocation()
-  const navigate = useNavigate()
-  const back = () => {
-    if (location.key !== 'default') navigate(-1)
-    else navigate(`/projects/${quote.projectId}?tab=commercial`)
-  }
-  return (
-    <button type="button" className="btn-icon shrink-0" onClick={back} title="Back" aria-label="Back">
-      <Icon name="back" className="h-4 w-4" />
-    </button>
-  )
-}
-
-/** Send on WhatsApp and Edit, for the team. */
-function StaffActions({ quote }: { quote: Quotation }) {
-  const { canEdit } = useQuoteAccess()
-  return (
-    <>
-      <SendDocButton quote={quote} compact />
-      {canEdit(quote.kind) && (
-        <Link to={editPath(quote)} className="btn-secondary shrink-0 py-1.5"><Icon name="edit" className="h-4 w-4" /> Edit</Link>
-      )}
-    </>
   )
 }
 

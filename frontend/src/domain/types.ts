@@ -768,8 +768,6 @@ export interface Quotation {
   /** A Scope document's own content; see ScopeProposal. */
   scope?: ScopeProposal
   createdBy?: ID
-  /** The secret in the client link (/portal/doc/…) the document is sent on. Cleared to switch the link off. */
-  shareToken?: string
 }
 
 /**

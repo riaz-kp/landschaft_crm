@@ -11,12 +11,12 @@ import { Accent, Band, CREAM, Cover, DARK, LINE, MUTED, PageTitle, PrintShell, R
  * schedule phase by phase, the fee and payment terms, site visits, execution
  * and AMC, bank details, terms and conditions, and the closing.
  */
-export function ScopePrintView({ quote, project, client, settings, forClient }: { quote: Quotation; project: Project; client?: Client; settings: DocumentSettings; forClient?: boolean }) {
+export function ScopePrintView({ quote, project, client, settings }: { quote: Quotation; project: Project; client?: Client; settings: DocumentSettings }) {
   const blocks = useMemo(() => buildScopeBlocks(quote, settings), [quote, settings])
   const title = KIND_TITLE.Scope
   return (
     <PrintShell
-      quote={quote} project={project} client={client} settings={settings} title={title} blocks={blocks} forClient={forClient}
+      quote={quote} project={project} client={client} settings={settings} title={title} blocks={blocks}
       cover={
         <Cover
           quote={quote} project={project} client={client} settings={settings}

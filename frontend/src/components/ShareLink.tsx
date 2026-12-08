@@ -13,14 +13,14 @@ export function newShareToken(): string {
 }
 
 /** The address a client opens without signing in — see pages/portal. */
-export const portalUrl = (kind: 'amc' | 'checklist' | 'doc', token: string) => `${window.location.origin}/portal/${kind}/${token}`
+export const portalUrl = (kind: 'amc' | 'checklist', token: string) => `${window.location.origin}/portal/${kind}/${token}`
 
 /**
  * A client link: copy it, send it on WhatsApp, open it to see what the client
  * sees, or switch it off. Before there is one, offers to create it.
  */
 export function ShareLinkModal({
-  title, intro, url, phone, message, canManage, onCreate, onDisable, onClose, onSend, children,
+  title, intro, url, phone, message, canManage, onCreate, onDisable, onClose,
 }: {
   title: string
   intro: ReactNode
@@ -33,10 +33,6 @@ export function ShareLinkModal({
   onCreate: () => void
   onDisable: () => void
   onClose: () => void
-  /** Called as the WhatsApp message is opened. */
-  onSend?: () => void
-  /** Shown under the link, above the buttons. */
-  children?: ReactNode
 }) {
   const [copied, setCopied] = useState(false)
   const [confirmingOff, setConfirmingOff] = useState(false)
@@ -76,15 +72,12 @@ export function ShareLinkModal({
                 <Icon name={copied ? 'check' : 'clip'} className="h-4 w-4" /> {copied ? 'Copied' : 'Copy'}
               </button>
             </div>
-            {children}
             <div className="flex flex-wrap gap-2">
-              {/* With no number on file, WhatsApp asks which chat to send it to. */}
-              <a
-                href={whatsappUrl(phone ?? '', `${message}\n${url}`)} target="_blank" rel="noreferrer" onClick={onSend}
-                className="btn-secondary" title={phone ? `To ${phone}` : 'No WhatsApp number on file: choose the chat in WhatsApp'}
-              >
-                <Icon name="chat" className="h-4 w-4" /> {phone ? 'Send on WhatsApp' : 'Send on WhatsApp…'}
-              </a>
+              {phone && (
+                <a href={whatsappUrl(phone, `${message}\n${url}`)} target="_blank" rel="noreferrer" className="btn-secondary">
+                  <Icon name="chat" className="h-4 w-4" /> Send on WhatsApp
+                </a>
+              )}
               <a href={url} target="_blank" rel="noreferrer" className="btn-secondary">
                 <Icon name="eye" className="h-4 w-4" /> Open as the client sees it
               </a>

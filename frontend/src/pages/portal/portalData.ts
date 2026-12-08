@@ -1,9 +1,7 @@
 import { DEMO_MODE, callFunction } from '../../lib/supabase'
 import { openDemo } from '../../data/demo'
 import { store } from '../../data/store'
-import { normalizeDocumentSettings } from '../../domain/documentDefaults'
-import { normalizeQuotation } from '../../domain/quotation'
-import type { BriefAnswers, ClientBrief, DocumentSettings, MaintenanceRecord, Project, Quotation } from '../../domain/types'
+import type { BriefAnswers, ClientBrief, MaintenanceRecord } from '../../domain/types'
 
 /**
  * What a client link shows. Live, it comes from the client-portal Edge
@@ -25,14 +23,6 @@ export interface BriefData {
   clientName: string
   clientPhone: string
   brief: Pick<ClientBrief, 'answers' | 'submittedAt' | 'updatedAt'> | null
-}
-
-/** A BOQ, quotation or scope proposal sent to the client: the document and only what its pages print. */
-export interface CommercialDocData {
-  quote: Quotation
-  project: Pick<Project, 'id' | 'code' | 'name' | 'siteLocation' | 'clientId' | 'services'>
-  clientName: string
-  documents: DocumentSettings
 }
 
 const GONE = 'This link is not active any more. Ask Landschaft for a new one.'
@@ -84,29 +74,4 @@ export async function saveBrief(token: string, answers: BriefAnswers): Promise<{
     db.clientBriefs = [...db.clientBriefs.filter((b) => b.projectId !== project.id), brief]
   })
   return { submittedAt, updatedAt: now }
-}
-
-export async function loadCommercialDoc(token: string): Promise<CommercialDocData> {
-  let raw: { quote: Quotation; project: CommercialDocData['project']; clientName: string; documents: Partial<DocumentSettings> | null }
-  if (!DEMO_MODE) {
-    raw = await callFunction('client-portal', { action: 'document', token })
-  } else {
-    await demo()
-    const db = store.db
-    const quote = db.quotations.find((q) => q.shareToken === token)
-    const project = quote && db.projects.find((p) => p.id === quote.projectId)
-    if (!quote || !project) throw new Error(GONE)
-    raw = {
-      quote: { ...quote, shareToken: undefined, createdBy: undefined },
-      project: { id: project.id, code: project.code, name: project.name, siteLocation: project.siteLocation, clientId: project.clientId, services: project.services },
-      clientName: db.clients.find((c) => c.id === project.clientId)?.name ?? '',
-      documents: db.settings.documents,
-    }
-  }
-  return {
-    quote: normalizeQuotation(raw.quote),
-    project: raw.project,
-    clientName: raw.clientName,
-    documents: normalizeDocumentSettings(raw.documents),
-  }
 }

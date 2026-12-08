@@ -9,7 +9,7 @@ import { filledGroups, filledPoints, formatFee, groupLetter, scopeTotals } from 
 import type { Client, DocumentSettings, Project, Quotation, ScopeGroup } from '../../domain/types'
 import { editPath, pdfPath, useQuoteAccess } from './access'
 import { CREAM, Card, Num, PaymentCard } from './viewKit'
-import { SendDocButton } from './SendDoc'
+import { SendDocLink } from './SendDoc'
 
 /**
  * A Scope of Services & Fee Proposal to read on any screen: the same parts as
@@ -34,7 +34,7 @@ export function ScopeView({ quote, project, client, settings }: { quote: Quotati
     <div className="mx-auto max-w-4xl space-y-5 pb-16">
       <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <SendDocButton quote={quote} />
+          <SendDocLink quote={quote} />
           {canEdit(quote.kind) && <Link to={editPath(quote)} className="btn-secondary"><Icon name="edit" className="h-4 w-4" /> Edit</Link>}
           <Link to={pdfPath(quote)} className="btn-primary"><Icon name="doc" className="h-4 w-4" /> PDF view</Link>
         </div>
