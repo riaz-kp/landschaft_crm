@@ -44,7 +44,7 @@ export function FieldAttendance() {
       <p className="mt-1 text-sm text-stone-500">
         {view === 'crew'
           ? 'Who was on site each day among the workers under you.'
-          : 'Check in when you reach site and out when you leave. The office can correct a day — speak to your Execution PM if one looks wrong.'}
+          : 'Set the time you started and finished each day. The office can correct a day — speak to your Execution PM if one looks wrong.'}
       </p>
       <div className="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-stone-200/60 p-1">
         {([['crew', 'My workers', 'users'], ['me', 'My attendance', 'user']] as const).map(([key, label, icon]) => (
