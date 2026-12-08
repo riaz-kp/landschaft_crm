@@ -4,14 +4,21 @@ import { useSession } from '../state/session'
 import { nowTime } from '../data/store'
 import { formatDuration, formatTime, minutesBetween, today } from '../domain/format'
 import { Icon } from './Icon'
+import { TimeInput } from './TimeInput'
 
 /**
- * The signed-in person marks their own day: Check in on arrival, Check out on
- * leaving. It goes in the same attendance register the office keeps, marked
- * as self-marked; the office can still correct any day. A day the office has
- * already marked is shown as it is.
+ * The signed-in person marks their own day. Office staff Check in on arrival
+ * and Check out on leaving; foremen set the times they started and finished
+ * by hand. Either way it goes in the same attendance register the office
+ * keeps, marked as self-marked; the office can still correct any day. A day
+ * the office has already marked is shown as it is.
  */
 export function SelfAttendanceCard({ className = '' }: { className?: string }) {
+  const { roleKey } = useSession()
+  return roleKey === 'foreman' ? <ManualTimesCard className={className} /> : <CheckInCard className={className} />
+}
+
+function CheckInCard({ className }: { className: string }) {
   const db = useDb()
   const { user } = useSession()
   const date = today()
@@ -53,6 +60,64 @@ export function SelfAttendanceCard({ className = '' }: { className?: string }) {
         <p className="text-sm text-stone-600">{text}</p>
       </div>
       {action}
+    </div>
+  )
+}
+
+/**
+ * A foreman's own day, as two times they pick: when they started and when
+ * they finished. Picking either marks them present; each change saves at once.
+ * A day the office marked as leave or absence is shown, not changed.
+ */
+function ManualTimesCard({ className }: { className: string }) {
+  const db = useDb()
+  const { user } = useSession()
+  const date = today()
+  const entry = db.attendance.find((a) => a.kind === 'employee' && a.personId === user.id && a.date === date)
+  const working = entry?.status === 'Present' || entry?.status === 'Half Day'
+  const byOffice = entry && !entry.selfMarked
+  const holiday = db.settings.holidays.includes(date) || new Date(`${date}T00:00:00`).getDay() === 0
+
+  const setTime = (key: 'checkIn' | 'checkOut', time: string) =>
+    api.attendance.set('employee', user.id, date, working
+      ? { [key]: time, selfMarked: true }
+      // Not marked yet: mark present with only this time, so the other stays for them to set.
+      : { status: 'Present', checkIn: '', checkOut: '', [key]: time, selfMarked: true })
+
+  const checkIn = working ? entry?.checkIn ?? '' : ''
+  const checkOut = working ? entry?.checkOut ?? '' : ''
+  const backwards = Boolean(checkIn && checkOut && checkOut <= checkIn)
+
+  let note: React.ReactNode
+  if (byOffice && !working) note = <>{entry.status} today <span className="text-stone-400">· marked by the office</span></>
+  else if (backwards) note = <span className="text-red-600">The finish time is before the start.</span>
+  else if (checkIn && checkOut) note = <>{formatDuration(minutesBetween(checkIn, checkOut))} today{entry?.status === 'Half Day' && ' · half day'}{byOffice && <span className="text-stone-400"> · marked by the office</span>}</>
+  else if (checkIn) note = 'Set your finish time when you leave.'
+  else note = holiday ? 'A holiday — set your times if you are working today.' : 'Set the time you started work.'
+
+  return (
+    <div className={`rounded-2xl border border-stone-200 bg-white px-4 py-3 shadow-card ${className}`}>
+      <div className="flex items-center gap-3">
+        <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${working ? 'bg-brand-50 text-brand-700' : 'bg-stone-100 text-stone-500'}`}>
+          <Icon name="clock" className="h-5 w-5" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-wider text-stone-400">My attendance today</p>
+          <p className="text-sm text-stone-600">{note}</p>
+        </div>
+      </div>
+      {!(byOffice && !working) && (
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-stone-500">Started</span>
+            <TimeInput value={checkIn} onChange={(t) => setTime('checkIn', t)} ariaLabel="Time started" size="sm" />
+          </label>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-stone-500">Finished</span>
+            <TimeInput value={checkOut} onChange={(t) => setTime('checkOut', t)} ariaLabel="Time finished" size="sm" />
+          </label>
+        </div>
+      )}
     </div>
   )
 }
