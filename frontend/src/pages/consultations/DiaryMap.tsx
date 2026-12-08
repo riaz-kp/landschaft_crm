@@ -6,6 +6,7 @@ import type { MapPlace } from '../../domain/places'
 import { Pills, EmptyState } from '../../components/ui'
 import { Icon } from '../../components/Icon'
 import { directionsUrl, kmBetween, nearestFirst, routeUrl } from '../../components/mapLinks'
+import { formatDrive, formatKm, roadRoute, type RoadRoute } from '../../components/roadRoute'
 import type { LatLng } from '../../domain/types'
 import { DIARY_COLOUR, escapeHtml, pinIcon } from '../../components/mapPins'
 
@@ -136,6 +137,27 @@ export function DiaryMap({
 
   // My location, the route's line and its numbered stops.
   const routeKey = `${me?.lat},${me?.lng}|${fromMe}|${stops.map((s) => s.id).join(',')}`
+  const legsKey = legs.map((p) => `${p.lat},${p.lng}`).join(';')
+
+  // The route along the roads, asked for once the stops settle. Until it comes,
+  // or if the routing service cannot be reached, the stops are joined straight.
+  const [road, setRoad] = useState<{ key: string; route?: RoadRoute; failed?: boolean } | null>(null)
+  useEffect(() => {
+    if (legs.length < 2) return
+    const ctrl = new AbortController()
+    const wait = setTimeout(() => {
+      void roadRoute(legs, ctrl.signal).then((route) => {
+        if (!ctrl.signal.aborted) setRoad({ key: legsKey, route, failed: !route })
+      })
+    }, 400)
+    return () => { clearTimeout(wait); ctrl.abort() }
+  }, [legsKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const current = road?.key === legsKey ? road : null
+  const routing = legs.length >= 2 && !current
+  const onRoad = current?.route
+  /** The drive into stop n: from the stop before it, or from my location into the first. */
+  const legInto = (n: number) => onRoad?.legs[origin ? n : n - 1]
+
   useEffect(() => {
     const group = routeLayer.current
     if (!group) return
@@ -145,7 +167,12 @@ export function DiaryMap({
       group.addLayer(L.circleMarker([me.lat, me.lng], { radius: 7, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).bindTooltip('You are here', { direction: 'top' }))
     }
     if (stops.length) {
-      group.addLayer(L.polyline(legs.map((p) => [p.lat, p.lng] as [number, number]), { color: '#1c1917', weight: 3, opacity: 0.7, dashArray: '6 8' }))
+      if (onRoad) {
+        group.addLayer(L.polyline(onRoad.line, { color: '#fff', weight: 8, opacity: 0.9 }))
+        group.addLayer(L.polyline(onRoad.line, { color: '#2563eb', weight: 5, opacity: 0.85 }))
+      } else if (legs.length >= 2) {
+        group.addLayer(L.polyline(legs.map((p) => [p.lat, p.lng] as [number, number]), { color: '#1c1917', weight: 3, opacity: 0.5, dashArray: '6 8' }))
+      }
       stops.forEach((s, n) => {
         group.addLayer(L.marker([at(s).lat, at(s).lng], {
           interactive: false,
@@ -159,7 +186,7 @@ export function DiaryMap({
         }))
       })
     }
-  }, [routeKey])
+  }, [routeKey, onRoad]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Frame the pins whenever the set changes, not on every selection.
   const frameKey = pinned.map((i) => i.id).join(',')
@@ -210,7 +237,14 @@ export function DiaryMap({
             <p className="text-sm text-stone-600">
               {stops.length === 0
                 ? <>Tick the stops in the list below, or <button type="button" onClick={() => setRoute(pinned.filter((i) => !i.done).slice(0, MAX_STOPS).map((i) => i.id))} className="font-semibold text-brand-700 hover:text-brand-800">add everything shown</button>.</>
-                : <>{stops.length} stop{stops.length === 1 ? '' : 's'} · about {Math.round(routeKm)} km in a straight line{route.length >= MAX_STOPS && ' · the most Google Maps takes'}</>}
+                : <>
+                  {stops.length} stop{stops.length === 1 ? '' : 's'}
+                  {legs.length >= 2 && (onRoad
+                    ? <> · <strong className="font-semibold text-stone-900">{formatKm(onRoad.km)}</strong> by road · about {formatDrive(onRoad.minutes)} driving</>
+                    : routing ? <> · working out the road route…</>
+                    : <> · about {Math.round(routeKm)} km in a straight line <span className="text-stone-400">(road route unavailable)</span></>)}
+                  {route.length >= MAX_STOPS && ' · the most Google Maps takes'}
+                </>}
             </p>
             <label className="flex items-center gap-2 text-xs text-stone-600">
               <input type="checkbox" checked={fromMe} onChange={(e) => { setFromMe(e.target.checked); if (e.target.checked && !me) locate() }} className="accent-brand-600" />
@@ -227,6 +261,11 @@ export function DiaryMap({
                       <span className="font-medium text-stone-800">{s.title}</span>
                       <span className="text-xs text-stone-500"> · {formatDateLong(s.date)}{s.time && ` · ${formatTime(s.time)}`}</span>
                     </span>
+                    {legInto(n) && (
+                      <span className="shrink-0 text-right text-xs tabular-nums text-stone-500" title={n === 0 ? 'From your location' : `From stop ${n}`}>
+                        {formatKm(legInto(n)!.km)} · {formatDrive(legInto(n)!.minutes)}
+                      </span>
+                    )}
                     <button type="button" onClick={() => move(s.id, -1)} disabled={n === 0} className="btn-icon h-7 w-7 disabled:opacity-30" aria-label="Earlier"><Icon name="arrowUp" className="h-3.5 w-3.5" /></button>
                     <button type="button" onClick={() => move(s.id, 1)} disabled={n === stops.length - 1} className="btn-icon h-7 w-7 disabled:opacity-30" aria-label="Later"><Icon name="arrowDown" className="h-3.5 w-3.5" /></button>
                     <button type="button" onClick={() => toggleStop(s.id)} className="btn-icon h-7 w-7 text-stone-400 hover:text-red-600" aria-label="Remove stop"><Icon name="x" className="h-3.5 w-3.5" /></button>
