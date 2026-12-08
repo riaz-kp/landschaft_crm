@@ -488,9 +488,8 @@ export const adapter: Api = {
         photos: [],
         status: 'Draft',
       }
-      store.update((db) => {
-        db.reports.push(report)
-      })
+      // Not stored yet: opening the form on a day with no work leaves no empty
+      // report behind. The first change, or Submit, stores it.
       return report
     },
 
@@ -498,6 +497,7 @@ export const adapter: Api = {
       store.update((db) => {
         const index = db.reports.findIndex((r) => r.id === report.id)
         if (index >= 0) db.reports[index] = report
+        else db.reports.push(report)
       })
     },
 
@@ -1121,7 +1121,7 @@ export const adapter: Api = {
         if (project?.leadId && project.enquiry) {
           const lead = db.leads.find((l) => l.id === project.leadId)
           if (input.kind === 'Scope') advanceLead(lead, 'Scope')
-          if (input.kind === 'Quotation') advanceLead(lead, 'Quoted')
+          if (input.kind === 'Quotation') advanceLead(lead, 'Quotation')
         }
       })
       return record
@@ -1151,7 +1151,7 @@ export const adapter: Api = {
         if (project.leadId && project.enquiry) {
           const lead = db.leads.find((l) => l.id === project.leadId)
           if (patch.status === 'Sent' && quote.kind === 'Scope') advanceLead(lead, 'Scope')
-          if (patch.status === 'Sent' && quote.kind === 'Quotation') advanceLead(lead, 'Quoted')
+          if (patch.status === 'Sent' && quote.kind === 'Quotation') advanceLead(lead, 'Quotation')
           if (patch.status === 'Accepted' && quote.kind !== 'BOQ') winLead(db, project.leadId, by)
         }
       })

@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { useSession } from './state/session'
+import { can } from './domain/roles'
 import { AdminShell } from './shells/AdminShell'
 import { FieldShell } from './shells/FieldShell'
 
@@ -18,6 +19,7 @@ const AllTasks = lazy(() => import('./pages/tasks/Tasks').then((m) => ({ default
 const MyTasks = lazy(() => import('./pages/tasks/Tasks').then((m) => ({ default: m.MyTasks })))
 const TeamTasks = lazy(() => import('./pages/tasks/Tasks').then((m) => ({ default: m.TeamTasks })))
 const TaskBoard = lazy(() => import('./pages/tasks/Tasks').then((m) => ({ default: m.TaskBoard })))
+const TaskReports = lazy(() => import('./pages/tasks/TaskReports').then((m) => ({ default: m.TaskReports })))
 const DesignPhasePage = lazy(() => import('./pages/design/DesignPhasePage').then((m) => ({ default: m.DesignPhasePage })))
 const Materials = lazy(() => import('./pages/materials/Materials').then((m) => ({ default: m.Materials })))
 const ExecutionProjects = lazy(() => import('./pages/execution/ExecutionProjects').then((m) => ({ default: m.ExecutionProjects })))
@@ -62,6 +64,14 @@ const FieldProfile = lazy(() => import('./pages/field/FieldMe').then((m) => ({ d
 
 /** Foremen are confined to the field app; everyone else is kept out of it. */
 /** A report link from before Daily Reports had its own section. */
+/** The CEO correcting a filed daily report, in the same form the foreman uses. */
+function ReportEdit() {
+  const { reportId = '' } = useParams()
+  const { roleKey } = useSession()
+  if (!can.editAnyReport(roleKey)) return <Navigate to={`/daily-reports/${reportId}`} replace />
+  return <div className="mx-auto max-w-2xl"><DailyWorkReportForm editId={reportId} /></div>
+}
+
 function OldReportLink() {
   const { reportId } = useParams()
   return <Navigate to={`/daily-reports/${reportId}`} replace />
@@ -124,6 +134,7 @@ export function App() {
           <Route path="/tasks/team" element={<TeamTasks />} />
           <Route path="/tasks/all" element={<AllTasks />} />
           <Route path="/tasks/board" element={<TaskBoard />} />
+          <Route path="/tasks/reports" element={<TaskReports />} />
 
           <Route path="/design/concept" element={<DesignPhasePage phase="concept" />} />
           <Route path="/design/presentation" element={<DesignPhasePage phase="presentation" />} />
@@ -144,6 +155,7 @@ export function App() {
           <Route path="/daily-reports" element={<DailyWorkReports />} />
           <Route path="/daily-reports/photos" element={<Gallery />} />
           <Route path="/daily-reports/:reportId" element={<ReportReview />} />
+          <Route path="/daily-reports/:reportId/edit" element={<ReportEdit />} />
           {/* Old addresses, from links and notifications sent before Daily Reports had its own section. */}
           <Route path="/execution/reports" element={<Navigate to="/daily-reports" replace />} />
           <Route path="/execution/reports/:reportId" element={<OldReportLink />} />

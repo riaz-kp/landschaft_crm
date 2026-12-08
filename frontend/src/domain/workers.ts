@@ -67,3 +67,17 @@ export function foremenOf(reports: DailyWorkReport[], workerId: ID): { foremanId
     })
     .sort((a, b) => b.days - a.days)
 }
+
+/**
+ * A draft nobody has filled anything into: opened on a day with no work. It
+ * is not a report, so the lists leave it out. (Newer drafts are only stored
+ * once something is entered; this covers ones stored before that.)
+ */
+export function isBlankDraft(r: DailyWorkReport): boolean {
+  return r.status === 'Draft'
+    && !r.attendance.some((a) => a.present)
+    && !r.startTime && !r.endTime && !r.otHours
+    && !r.workDone.some((w) => w.trim()) && !r.issues.some((w) => w.trim()) && !r.nextDayPlan.some((w) => w.trim())
+    && !r.ta.some((t) => t.distanceKm) && !r.foremanKm
+    && r.photos.length === 0
+}

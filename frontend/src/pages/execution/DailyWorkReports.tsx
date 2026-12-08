@@ -4,6 +4,7 @@ import { useDb } from '../../state/useDb'
 import { formatDate, formatDuration, minutesBetween, pad2 } from '../../domain/format'
 import type { DailyWorkReport, ReportStatus } from '../../domain/types'
 import { useSort } from '../../components/SortControl'
+import { isBlankDraft } from '../../domain/workers'
 import {
   PageHeader, Section, StatusBadge, SiteName, Table, EmptyState, StatTile, Badge,
 } from '../../components/ui'
@@ -25,7 +26,9 @@ export function DailyWorkReports() {
     { key: 'workers', label: 'Workers', value: (r) => r.attendance.filter((a) => a.present).length, dir: 'desc' },
     { key: 'status', label: 'Status', value: (r) => r.status },
   ])
-  const reports = sort([...db.reports]
+  // A draft with nothing in it is a form opened on a day with no work, not a report.
+  const all = db.reports.filter((r) => !isBlankDraft(r))
+  const reports = sort([...all]
     .filter((r) => filter === 'All' || r.status === filter)
     .sort((a, b) => a.siteLocation.localeCompare(b.siteLocation)))
 
@@ -62,8 +65,8 @@ export function DailyWorkReports() {
       <div className="flex flex-wrap gap-2">
         {FILTERS.map((status) => {
           const count = status === 'All'
-            ? db.reports.length
-            : db.reports.filter((r) => r.status === status).length
+            ? all.length
+            : all.filter((r) => r.status === status).length
           return (
             <button
               key={status}

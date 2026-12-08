@@ -43,11 +43,14 @@ export function WorkReports() {
               {reports.length === 0 ? (
                 <EmptyState title="No reports filed." />
               ) : (
-                <Table head={['Date', 'Site', 'Workers', 'Hours', 'OT', 'Work Done', 'Status', '']}>
+                <Table head={['Date', 'Project', 'Workers', 'Hours', 'OT', 'Work Done', 'Status', '']}>
                   {reports.map((report) => (
                     <tr key={report.id} className="row-hover">
                       <td className="td tabular-nums font-medium text-stone-900">{formatDate(report.date)}</td>
-                      <td className="td"><SiteName name={report.siteLocation} /></td>
+                      <td className="td">
+                        <span className="font-medium text-stone-900">{db.projects.find((p) => p.id === report.projectId)?.name ?? '—'}</span>
+                        <span className="block text-xs text-stone-400"><SiteName name={report.siteLocation} /></span>
+                      </td>
                       <td className="td tabular-nums">{report.attendance.filter((a) => a.present).length}</td>
                       <td className="td tabular-nums">
                         {formatDuration(minutesBetween(report.startTime, report.endTime))}

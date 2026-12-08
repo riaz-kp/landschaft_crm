@@ -94,11 +94,14 @@ export function EmployeeWorks({ employee }: { employee: Employee }) {
 
       {(filed.length > 0 || reviewed.length > 0) && (
         <Section title={filed.length ? 'Daily Reports Filed' : 'Daily Reports Reviewed'}>
-          <Table head={['Date', 'Site', 'Workers', 'Work Done', 'Status', '']}>
+          <Table head={['Date', 'Project', 'Workers', 'Work Done', 'Status', '']}>
             {[...(filed.length ? filed : reviewed)].sort((a, b) => b.date.localeCompare(a.date)).map((report) => (
               <tr key={report.id} className="row-hover">
                 <td className="td tabular-nums font-medium text-stone-900">{formatDate(report.date)}</td>
-                <td className="td"><SiteName name={report.siteLocation} /></td>
+                <td className="td">
+                        <span className="font-medium text-stone-900">{db.projects.find((p) => p.id === report.projectId)?.name ?? '—'}</span>
+                        <span className="block text-xs text-stone-400"><SiteName name={report.siteLocation} /></span>
+                      </td>
                 <td className="td tabular-nums">{report.attendance.filter((a) => a.present).length}</td>
                 <td className="td max-w-xs truncate">{report.workDone.filter((w) => w.trim()).join('; ') || '—'}</td>
                 <td className="td"><StatusBadge status={report.status} /></td>

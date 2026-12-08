@@ -205,7 +205,7 @@ async function exportWeeklyAttendance(db: DbShape, people: WeekPerson[], week: D
         { header: 'OT hours', value: (r) => r.day.otHours, width: 9 },
         { header: 'Off day', value: (r) => isOffDay(r.date, holidays), width: 9 },
         { header: 'From', value: (r) => (r.day.source === 'report' ? 'Daily report' : 'Register'), width: 13 },
-        { header: 'Site', value: (r) => r.day.projectIds.map((id) => db.projects.find((p) => p.id === id)?.siteLocation).filter(Boolean).join(', '), width: 30 },
+        { header: 'Project', value: (r) => r.day.projectIds.map((id) => db.projects.find((p) => p.id === id)?.name).filter(Boolean).join(', '), width: 30 },
       ],
     }),
     ...(withPay ? [

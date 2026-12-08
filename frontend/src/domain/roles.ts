@@ -132,6 +132,7 @@ export const NAV: NavSection[] = [
       { label: 'Team Tasks', path: '/tasks/team' },
       { label: 'All Tasks', path: '/tasks/all' },
       { label: 'Task Board', path: '/tasks/board' },
+      { label: 'Reports', path: '/tasks/reports' },
     ],
   },
   {
@@ -376,6 +377,8 @@ export function navForRole(role: RoleKey, matrix?: PermissionMatrix): NavSection
 export const can = {
   reviewReports: (role: RoleKey) =>
     ['super_admin', 'ceo', 'execution_head', 'execution_pm'].includes(role),
+  /** Change a daily report after its day (a foreman can only on the day itself). */
+  editAnyReport: (role: RoleKey) => ['super_admin', 'ceo'].includes(role),
   adjustOt: (role: RoleKey) =>
     ['super_admin', 'ceo', 'execution_head', 'execution_pm'].includes(role),
   /** Everyone can book; the CEO's office can mark any consultation done or cancel others' bookings (so can the diary's owner). */

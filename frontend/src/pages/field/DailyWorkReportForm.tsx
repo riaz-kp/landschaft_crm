@@ -62,25 +62,34 @@ function nowRounded(): string {
  * client's own form uses. Everything the form asked a foreman to work out by
  * hand — the headcount, the hours — is calculated here instead.
  */
-export function DailyWorkReportForm() {
+export function DailyWorkReportForm({ editId }: {
+  /** The office correcting a filed report (the CEO, any day), instead of a foreman filling in today's. */
+  editId?: string
+} = {}) {
   const { projectId = '' } = useParams()
   const db = useDb()
   const { user, roleKey } = useSession()
   const navigate = useNavigate()
 
-  const project = db.projects.find((p) => p.id === projectId)
+  const office = Boolean(editId)
+  const editing = editId ? db.reports.find((r) => r.id === editId) : undefined
+  const project = db.projects.find((p) => p.id === (editing?.projectId ?? projectId))
   const [reportId, setReportId] = useState<string | null>(null)
   const [draft, setDraft] = useState<DailyWorkReport | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [adjustTimes, setAdjustTimes] = useState(false)
 
-  // Open (or create) today's report for this foreman and site.
+  // Open the report being corrected, or today's report for this foreman and site.
   useEffect(() => {
+    if (office) {
+      if (editing && !draft) { setReportId(editing.id); setDraft(structuredClone(editing)) }
+      return
+    }
     if (!project) return
     const report = api.reports.draftFor(project.id, user.id, today())
     setReportId(report.id)
     setDraft(structuredClone(report))
-  }, [project?.id, user.id])
+  }, [project?.id, user.id, editId, Boolean(editing)]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pull in a reviewer's decision if the report was approved or sent back.
   const stored = db.reports.find((r) => r.id === reportId)
@@ -92,9 +101,10 @@ export function DailyWorkReportForm() {
 
   const workers = useMemo(() => db.workers.filter((w) => w.active), [db.workers])
   // Who has been on this foreman's sites in the last month, to list them first.
+  const foremanId = draft?.foremanId ?? user.id
   const crewIds = useMemo(
-    () => crewOf(db.reports, user.id, today()).filter((c) => c.lastDate >= addDays(today(), -30)).map((c) => c.workerId),
-    [db.reports, user.id],
+    () => crewOf(db.reports, foremanId, today()).filter((c) => c.lastDate >= addDays(today(), -30)).map((c) => c.workerId),
+    [db.reports, foremanId],
   )
   const settings = db.settings
 
@@ -102,7 +112,13 @@ export function DailyWorkReportForm() {
     return <p className="text-sm text-stone-500">Site not found.</p>
   }
 
-  const locked = draft.status === 'Submitted' || draft.status === 'Approved'
+  const foremanName = db.employees.find((e) => e.id === draft.foremanId)?.name ?? user.name
+  // A foreman can change the report on its own day, submitted or not, until it is approved.
+  // After that day only the CEO can, from the office side.
+  const pastDay = draft.date !== today()
+  const locked = !office && (draft.status === 'Approved' || pastDay)
+  const correctors = db.employees.filter((e) => e.role === 'ceo').map((e) => e.name.split(' ')[0]).join(' or ') || 'the CEO'
+  const backTo = office ? `/daily-reports/${draft.id}` : '/field'
   const presentWorkers = draft.attendance.filter((a) => a.present)
   const totalPresent = presentWorkers.length
   const regularMinutes = minutesBetween(draft.startTime, draft.endTime)
@@ -160,6 +176,8 @@ export function DailyWorkReportForm() {
     // Nothing is required. Only times that cannot be right are stopped: an end before the start.
     if (timingClash) return fail('The end time must be after the start time — fix it or clear one of them.', 'timing')
     setError(null)
+    // A blank report opened today is only stored now, if nothing was filled in.
+    api.reports.save(draft)
     api.reports.submit(draft.id, user.id)
     navigate('/field/submitted/' + draft.id)
   }
@@ -172,8 +190,8 @@ export function DailyWorkReportForm() {
 
   return (
     <div className="space-y-4">
-      <button onClick={() => navigate('/field')} className="flex items-center gap-1.5 text-sm font-medium text-stone-500 hover:text-stone-800">
-        <Icon name="back" className="h-4 w-4" /> My Sites
+      <button onClick={() => navigate(backTo)} className="flex items-center gap-1.5 text-sm font-medium text-stone-500 hover:text-stone-800">
+        <Icon name="back" className="h-4 w-4" /> {office ? 'Back to the report' : 'My Sites'}
       </button>
 
       {/* Report header — Date, Site, Foreman — and how far along it is */}
@@ -201,7 +219,7 @@ export function DailyWorkReportForm() {
           </div>
           <div>
             <dt className="flex items-center gap-1.5 text-xs text-stone-500"><Icon name="user" className="h-3.5 w-3.5" /> Foreman</dt>
-            <dd className="mt-0.5 truncate font-medium text-stone-800">{user.name}</dd>
+            <dd className="mt-0.5 truncate font-medium text-stone-800">{foremanName}</dd>
           </div>
         </dl>
 
@@ -344,7 +362,7 @@ export function DailyWorkReportForm() {
       >
         <ul className="divide-y divide-stone-100 rounded-xl border border-stone-200">
             <li className="flex items-center gap-3 bg-stone-50/60 px-3 py-2">
-              <span className="min-w-0 flex-1 truncate text-sm text-stone-800">{user.name} <span className="text-xs text-stone-400">(you, foreman)</span></span>
+              <span className="min-w-0 flex-1 truncate text-sm text-stone-800">{foremanName} <span className="text-xs text-stone-400">{office ? '(foreman)' : '(you, foreman)'}</span></span>
               <span className="flex shrink-0 items-center gap-1.5">
                 <input
                   type="number" min={0} inputMode="decimal" value={draft.foremanKm || ''} placeholder="0" disabled={locked}
@@ -476,16 +494,36 @@ export function DailyWorkReportForm() {
         </div>
       </FormSection>
 
-      {locked ? (
+      {office ? (
+        <div className="sticky bottom-4 z-10 -mx-1 flex items-center gap-3 rounded-2xl border border-stone-200 bg-white/95 p-3 shadow-lift backdrop-blur">
+          <span className="min-w-0 flex-1 text-xs text-stone-500">
+            Correcting {foremanName}'s report of {formatDate(draft.date)}. Changes save as you go; the status stays <strong className="font-semibold text-stone-700">{draft.status}</strong>.
+          </span>
+          <button onClick={() => navigate(backTo)} className="btn-primary shrink-0 px-5 py-2.5">Done</button>
+        </div>
+      ) : locked ? (
         <div className="rounded-2xl border border-stone-200 bg-white p-4 text-center shadow-card">
           <p className="text-sm font-semibold text-stone-700">
-            {draft.status === 'Approved' ? 'This report has been approved.' : 'Submitted and awaiting review.'}
+            {draft.status === 'Approved' ? 'This report has been approved.' : `This report was for ${formatDate(draft.date)}.`}
           </p>
-          {draft.submittedAt && (
-            <p className="mt-1 text-xs text-stone-500">
-              Submitted by {user.name} at {formatTime(draft.submittedAt)}
+          <p className="mt-1 text-xs text-stone-500">
+            {draft.submittedAt && <>Submitted by {foremanName} at {formatTime(draft.submittedAt)}. </>}
+            Only {correctors} can change it now.
+          </p>
+        </div>
+      ) : draft.status === 'Submitted' ? (
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-1 rounded-2xl border border-stone-200 bg-white/95 p-3 shadow-lift backdrop-blur">
+          {error && (
+            <p className="mb-2 flex items-start gap-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800">
+              <Icon name="alert" className="mt-0.5 h-4 w-4 shrink-0 text-red-600" /> {error}
             </p>
           )}
+          <div className="flex items-center gap-3">
+            <span className="min-w-0 flex-1 text-xs text-stone-500">
+              Submitted{draft.submittedAt && ` at ${formatTime(draft.submittedAt)}`}. You can still change it today — changes save as you go.
+            </span>
+            <button onClick={submit} className="btn-primary shrink-0 px-5 py-3">Update report</button>
+          </div>
         </div>
       ) : (
         // Stays in reach above the tab bar while the foreman scrolls the form.

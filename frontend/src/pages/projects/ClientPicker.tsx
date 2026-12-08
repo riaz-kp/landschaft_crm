@@ -36,7 +36,7 @@ export function ClientPicker({ value, onChange }: { value: ID; onChange: (client
       }
     }),
     ...db.leads
-      .filter((l) => !l.clientId && ['Won', 'Quoted', 'Scope'].includes(l.status))
+      .filter((l) => !l.clientId && ['Won', 'Quotation', 'Scope'].includes(l.status))
       .map((l) => ({
         value: LEAD + l.id,
         label: l.name,

@@ -1,4 +1,5 @@
 import { normalizeSettings } from '../domain/defaults'
+import { normalizeCommentPhase, normalizeLead } from '../domain/types'
 import { normalizeQuotation } from '../domain/quotation'
 import { normalizePhaseTag, normalizeProjectPhases } from '../domain/designPhases'
 import type { PaymentRequest, Project, Quotation, Settings, Task } from '../domain/types'
@@ -71,7 +72,7 @@ const tidyPhaseTag = (record: Item) => normalizePhaseTag(record as unknown as Ta
 export const COLLECTIONS: CollectionSpec[] = [
   list('employees', 'employees'),
   list('workers', 'workers'),
-  list('leads', 'leads', byId, true),
+  list('leads', 'leads', byId, true, (r) => normalizeLead(r as never)),
   list('clients', 'clients'),
   list('siteVisits', 'site_visits'),
   list('projects', 'projects', byId, false, tidyProject),
@@ -101,7 +102,7 @@ export const COLLECTIONS: CollectionSpec[] = [
   // The materials library. Added after the first release, so it may not exist on every database yet.
   { ...list('materials', 'materials'), optional: true },
   // Comments on leads and tasks, added in December 2026.
-  { ...list('comments', 'comments'), optional: true },
+  { ...list('comments', 'comments', byId, false, (r) => normalizeCommentPhase(r as never)), optional: true },
   {
     key: 'chatReads',
     table: 'chat_reads',

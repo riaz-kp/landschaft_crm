@@ -63,7 +63,16 @@ export function ReportReview() {
             <span>{foreman?.name}</span>
           </span>
         }
-        actions={<StatusBadge status={report.status} />}
+        actions={
+          <div className="flex items-center gap-2">
+            {can.editAnyReport(roleKey) && (
+              <Link to={`/daily-reports/${report.id}/edit`} className="btn-secondary py-1.5 text-sm" title="Correct this report — only the CEO can after its day">
+                <Icon name="edit" className="h-4 w-4" /> Edit
+              </Link>
+            )}
+            <StatusBadge status={report.status} />
+          </div>
+        }
       />
 
       {report.status === 'Approved' && report.reviewNote && (

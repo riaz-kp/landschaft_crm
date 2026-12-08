@@ -2,6 +2,7 @@ import { normalizeSettings } from '../domain/defaults'
 import { normalizeQuotation } from '../domain/quotation'
 import { normalizePhaseTag, normalizeProjectPhases } from '../domain/designPhases'
 import type { Project } from '../domain/types'
+import { normalizeCommentPhase, normalizeLead } from '../domain/types'
 import { store, type DbShape } from './store'
 import { clearDemoHistory, demoRecorder } from './changeLog'
 
@@ -80,6 +81,8 @@ function load(seed: Seed): DbShape {
       paymentRequests: (parsed.paymentRequests ?? fresh.paymentRequests).map(normalizePhaseTag),
       // Documents read in today's shape, whatever shape they were saved in.
       quotations: (parsed.quotations ?? fresh.quotations).map(normalizeQuotation),
+      leads: (parsed.leads ?? fresh.leads).map(normalizeLead),
+      comments: (parsed.comments ?? fresh.comments).map(normalizeCommentPhase),
       settings: normalizeSettings({ ...fresh.settings, ...parsed.settings }),
     }
   } catch {
