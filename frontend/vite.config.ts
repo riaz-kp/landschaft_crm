@@ -24,6 +24,8 @@ function serviceWorker(): Plugin {
         .filter((entry) => entry.isFile())
         .map((entry) => relative(outDir, join(entry.parentPath, entry.name)).split(sep).join('/'))
         .filter((file) => file !== 'sw.js' && !file.endsWith('.map') && !file.endsWith('.DS_Store'))
+        // Fonts for PDFs made in the browser load only when a PDF is made.
+        .filter((file) => !file.startsWith('pdf-fonts/'))
         .sort()
       const hash = createHash('sha256')
       for (const file of files) hash.update(file).update(readFileSync(join(outDir, file)))

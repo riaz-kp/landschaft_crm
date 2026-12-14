@@ -30,10 +30,30 @@ export function Employees() {
   const q = query.trim().toLowerCase()
   const matches = (e: Employee) =>
     !q || [e.name, e.email, e.phone, titleOf(e)].some((v) => (v ?? '').toLowerCase().includes(q))
+  // Execution foremen have their own table under Execution Workers, with their crews and sites.
+  const listed = db.employees.filter((e) => !(e.department === 'Execution' && e.role === 'foreman'))
+  const executionForemen = db.employees.length - listed.length
 
   const departments = DEPARTMENTS.filter((d) => department === 'All' || d === department)
+  // Seniority: the login role first (heads before managers before staff), then how
+  // far down the reporting line the person sits, so a department's head leads its table.
+  // The super admin login is a system account, not a person, so it goes after everyone.
+  const roleRank = (e: Employee) => (e.role === 'super_admin' ? 99 : Object.keys(ROLES).indexOf(e.role))
+  const depth = (e: Employee) => {
+    let steps = 0
+    const seen = new Set<string>()
+    for (let boss = e.reportsTo; boss && !seen.has(boss) && steps < 20; steps++) {
+      seen.add(boss)
+      boss = db.employees.find((m) => m.id === boss)?.reportsTo
+    }
+    return steps
+  }
+  const seniority = (e: Employee) => roleRank(e) * 10_000 + depth(e) * 100
+  /** The department's head: its most senior person, kept at the top whatever the sort. */
+  const headOf = (people: Employee[]) =>
+    people.reduce<Employee | undefined>((head, e) => (!head || seniority(e) < seniority(head) ? e : head), undefined)
   const { sort, control: sortControl } = useSort<Employee>('employees', [
-    { key: 'hierarchy', label: 'Hierarchy', value: (e) => db.employees.indexOf(e) },
+    { key: 'hierarchy', label: 'Hierarchy', value: (e) => `${String(seniority(e)).padStart(7, '0')} ${e.name.toLowerCase()}` },
     { key: 'name', label: 'Name', value: (e) => e.name },
     { key: 'role', label: 'Role', value: (e) => titleOf(e) },
     { key: 'reportsTo', label: 'Reports to', value: (e) => (e.reportsTo ? managerName(e.reportsTo) : '') },
@@ -64,8 +84,8 @@ export function Employees() {
           active={department}
           onChange={setDepartment}
           options={[
-            { key: 'All', label: 'All', count: db.employees.length },
-            ...DEPARTMENTS.map((d) => ({ key: d, label: d, count: db.employees.filter((e) => e.department === d).length })),
+            { key: 'All', label: 'All', count: listed.length },
+            ...DEPARTMENTS.map((d) => ({ key: d, label: d, count: listed.filter((e) => e.department === d).length })),
           ]}
         />
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -76,11 +96,27 @@ export function Employees() {
 
       <div className="space-y-6">
         {departments.map((dept) => {
-          const people = sort(db.employees.filter((e) => e.department === dept && matches(e)))
+          const members = listed.filter((e) => e.department === dept)
+          const head = headOf(members)
+          const sorted = sort(members.filter(matches))
+          const people = head && sorted.includes(head) ? [head, ...sorted.filter((e) => e !== head)] : sorted
           // AMC is shown even before anyone is assigned, so the department is visible.
           if (people.length === 0 && !(dept === 'AMC' && !q)) return null
           return (
-            <Section key={dept} title={dept} description={`${people.length} ${people.length === 1 ? 'person' : 'people'}`}>
+            <Section
+              key={dept}
+              title={dept}
+              description={
+                <>
+                  {people.length} {people.length === 1 ? 'person' : 'people'}
+                  {dept === 'Execution' && executionForemen > 0 && (
+                    <> · {executionForemen} {executionForemen === 1 ? 'foreman is' : 'foremen are'} under{' '}
+                      <Link to="/employees/workers" className="font-medium text-brand-700 hover:underline">Execution Workers</Link>
+                    </>
+                  )}
+                </>
+              }
+            >
               {people.length === 0 ? (
                 <EmptyState
                   title="No one assigned to AMC yet."
@@ -118,7 +154,7 @@ export function Employees() {
             </Section>
           )
         })}
-        {departments.every((d) => !db.employees.some((e) => e.department === d && matches(e))) && q && (
+        {departments.every((d) => !listed.some((e) => e.department === d && matches(e))) && q && (
           <Section><EmptyState title={`No employees match “${query.trim()}”.`} icon="search" /></Section>
         )}
       </div>
