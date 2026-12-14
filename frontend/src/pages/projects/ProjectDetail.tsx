@@ -6,6 +6,7 @@ import { useSession } from '../../state/session'
 import { usePermissions } from '../../state/permissions'
 import { commercialDocs } from '../../domain/commercial'
 import { CommercialTab } from '../quotations/CommercialTab'
+import { useQuoteAccess } from '../quotations/access'
 import { MapPicker } from '../../components/MapPicker'
 import { PhotoGallery } from '../gallery/Gallery'
 import { AmcContractCard } from '../amc/AmcContractCard'
@@ -43,6 +44,7 @@ export function ProjectDetail() {
   const db = useDb()
   const { user, roleKey } = useSession()
   const { can } = usePermissions()
+  const quoteAccess = useQuoteAccess()
   const [pinning, setPinning] = useState(false)
   const [startingAmc, setStartingAmc] = useState(false)
   // A bell notice opens a tab directly (/projects/p1?tab=tasks), also when this project is already open.
@@ -90,7 +92,8 @@ export function ProjectDetail() {
     ...(progress.execution?.phases.map((p) => ({ ...p, group: 'Execution' })) ?? []),
   ]
 
-  const docs = commercialDocs(project.services)
+  // The execution quotation is hidden from those without Accounts or Execution access.
+  const docs = commercialDocs(project.services).filter(quoteAccess.canSee)
   const unread = unreadRemarks(db.projectMessages, db.chatReads, user.id, project.id)
   const photoCount = reports.reduce((s, r) => s + r.photos.length, 0)
   // BOQ is design's to tick, the quotation accounts' or execution's; project editors can do either.
@@ -117,7 +120,7 @@ export function ProjectDetail() {
           { key: 'reports' as Tab, label: 'Daily Reports', count: reports.length },
         ]
       : []),
-    { key: 'commercial', label: docs.join(' & '), count: db.quotations.filter((q) => q.projectId === project.id).length },
+    ...(docs.length ? [{ key: 'commercial' as Tab, label: docs.join(' & '), count: db.quotations.filter((q) => q.projectId === project.id && docs.includes(q.kind)).length }] : []),
     ...(canSeeMoney ? [{ key: 'accounts' as Tab, label: 'Accounts' }] : []),
     ...(maintenance.length || project.services.amc ? [{ key: 'maintenance' as Tab, label: 'AMC', count: maintenance.length || undefined }] : []),
     { key: 'history', label: 'History' },
@@ -329,7 +332,7 @@ export function ProjectDetail() {
 
       {tab === 'remarks' && <ProjectChat projectId={project.id} />}
 
-      {tab === 'commercial' && <CommercialTab project={project} canTick={canTick} />}
+      {tab === 'commercial' && docs.length > 0 && <CommercialTab project={project} canTick={canTick} />}
 
       {tab === 'phases' && (
         <Section

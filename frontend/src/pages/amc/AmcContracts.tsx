@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { api } from '../../api/client'
+import { useSyncStatus } from '../../data/sync'
 import { Link } from 'react-router-dom'
 import { useDb } from '../../state/useDb'
 import { useSort } from '../../components/SortControl'
@@ -27,6 +29,12 @@ export function AmcContracts() {
   const editable = can.manageAmc(roleKey)
   const [filter, setFilter] = useState<Filter>('active')
   const [creating, setCreating] = useState(false)
+  const { savedCopyFrom } = useSyncStatus()
+  // Foremen on an AMC team see its site in their field app. Contracts made before that was
+  // automatic get their foremen assigned here, once the data is the server's, not an offline copy.
+  useEffect(() => {
+    if (editable && savedCopyFrom === undefined) api.amc.syncForemen()
+  }, [editable, savedCopyFrom, db.maintenance, db.siteAssignments, db.employees])
 
   const amc = db.maintenance.filter((m) => m.type === 'AMC')
   const active = db.maintenance.filter((m) => m.endDate >= today())

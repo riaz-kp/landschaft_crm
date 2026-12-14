@@ -12,6 +12,23 @@ export async function pagesToPdf(sheet: HTMLElement, fileName: string, onPage?: 
   const pages = [...sheet.querySelectorAll<HTMLElement>('.quote-page')]
   if (!pages.length) throw new Error('The pages are not ready yet.')
 
+  // On a phone the sheet is zoomed out to fit the screen, and text drawn at that zoom
+  // wraps where the printed page does not. The pictures are taken at full size, with the
+  // sheet held out of the page's flow meanwhile so the dialog over it stays where it is.
+  sheet.classList.add('quote-capturing')
+  await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+  try {
+    return await drawPages(pages, fileName, jsPDF, domToJpeg, onPage)
+  } finally {
+    sheet.classList.remove('quote-capturing')
+  }
+}
+
+async function drawPages(
+  pages: HTMLElement[], fileName: string,
+  jsPDF: typeof import('jspdf').jsPDF, domToJpeg: typeof import('modern-screenshot').domToJpeg,
+  onPage?: (done: number, total: number) => void,
+): Promise<File> {
   const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
   for (const [i, page] of pages.entries()) {
     onPage?.(i, pages.length)

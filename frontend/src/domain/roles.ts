@@ -94,21 +94,22 @@ export const NAV: NavSection[] = [
   {
     // The consultation diaries and the team's site visits, side by side.
     label: 'Consultations',
-    path: '/consultations',
+    // Opens on Site Visits; the consultation diaries are the second tab.
+    path: '/consultations/site-visits',
     icon: 'clock',
     children: [
-      { label: 'Consultations', path: '/consultations' },
       { label: 'Site Visits', path: '/consultations/site-visits', module: 'Site Visits' },
+      { label: 'Consultations', path: '/consultations' },
     ],
   },
   {
     label: 'CRM',
-    // Opens on Clients; Leads is the second tab.
-    path: '/crm/clients',
+    // Opens on Leads; Clients is the second tab.
+    path: '/crm/leads',
     icon: 'users',
     children: [
-      { label: 'Clients', path: '/crm/clients' },
       { label: 'Leads', path: '/crm/leads' },
+      { label: 'Clients', path: '/crm/clients' },
     ],
   },
   {
@@ -219,6 +220,7 @@ export const NAV: NavSection[] = [
 
 /** Paths that sit inside a section without being one of its tabs. */
 const EXTRA_PREFIXES: Partial<Record<ModuleKey, string[]>> = {
+  Consultations: ['/consultations'],
   CRM: ['/crm'],
   Projects: ['/projects'],
   Tasks: ['/tasks'],

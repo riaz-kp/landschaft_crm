@@ -1,4 +1,21 @@
-import type { DailyWorkReport, ID } from './types'
+import type { DailyWorkReport, Employee, ID, Worker } from './types'
+
+/**
+ * Foremen often work on site as part of another foreman's crew, so the daily
+ * report's worker list offers them too, marked "Foreman". Their ids are
+ * employee ids ("e…"), which never clash with workers' ("w…"). The report's
+ * own foreman is left out: they file the report.
+ */
+export function foremenAsWorkers(employees: Employee[], exceptId?: ID): Worker[] {
+  return employees
+    .filter((e) => e.role === 'foreman' && e.id !== exceptId)
+    .map((e) => ({ id: e.id, name: e.name, skill: 'Foreman', phone: e.phone, photo: e.photo, active: true }))
+}
+
+/** The name on a report's attendance line: a site worker, or a foreman who worked as one. */
+export function crewName(id: ID, workers: Worker[], employees: Employee[]): string {
+  return workers.find((w) => w.id === id)?.name ?? employees.find((e) => e.id === id)?.name ?? id
+}
 
 /**
  * Every skill offered on the worker form: the list kept in Settings plus any

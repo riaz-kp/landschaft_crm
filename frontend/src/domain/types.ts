@@ -491,6 +491,12 @@ export type ProjectType = string
 export interface SiteAssignment {
   foremanId: ID
   projectId: ID
+  /**
+   * Made because the foreman is on the site's AMC team, so the site shows in
+   * their field app. Taken away again when they leave the team; a foreman
+   * assigned to the site by hand is never flagged, so stays.
+   */
+  amc?: boolean
 }
 
 // ---------------------------------------------------------------- tasks

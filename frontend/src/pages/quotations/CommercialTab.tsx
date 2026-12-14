@@ -25,7 +25,7 @@ export function CommercialTab({ project, canTick }: { project: Project; canTick:
   const access = useQuoteAccess()
   const createQuote = useCreateQuote()
   const [choosing, setChoosing] = useState<CommercialDoc | null>(null)
-  const docs = commercialDocs(project.services)
+  const docs = commercialDocs(project.services).filter(access.canSee)
   const link = project.plantsProject
 
   const start = (doc: CommercialDoc) => {

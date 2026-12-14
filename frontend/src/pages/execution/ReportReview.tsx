@@ -14,6 +14,7 @@ import { RepeaterView } from '../../components/RepeaterList'
 import { PhotoGrid } from '../../components/PhotoGrid'
 import { Icon } from '../../components/Icon'
 import { taAmount, taRuleText } from '../../domain/ta'
+import { crewName } from '../../domain/workers'
 
 /**
  * §15 — the Execution Project Manager reviews a submitted report and either
@@ -40,7 +41,7 @@ export function ReportReview() {
   const generatedTasks = db.tasks.filter((t) => t.fromReportId === report.id)
 
   const canReview = can.reviewReports(roleKey) && report.status === 'Submitted'
-  const workerName = (id: string) => db.workers.find((w) => w.id === id)?.name ?? id
+  const workerName = (id: string) => crewName(id, db.workers, db.employees)
 
   const sendBack = () => {
     if (!note.trim()) return setError('Add a note so the foreman knows what to correct.')

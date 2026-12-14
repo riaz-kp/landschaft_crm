@@ -5,7 +5,7 @@ import { can } from '../../domain/roles'
 import {
   addDays, currentTime, formatDate, formatDuration, formatTime, minutesBetween, today,
 } from '../../domain/format'
-import { crewOf } from '../../domain/workers'
+import { crewName, crewOf, foremenAsWorkers } from '../../domain/workers'
 import { PHOTO_SESSIONS, type DailyWorkReport, type ReportWorkerEntry } from '../../domain/types'
 import { useDb } from '../../state/useDb'
 import { useSession } from '../../state/session'
@@ -99,9 +99,13 @@ export function DailyWorkReportForm({ editId }: {
     }
   }, [stored?.status])
 
-  const workers = useMemo(() => db.workers.filter((w) => w.active), [db.workers])
   // Who has been on this foreman's sites in the last month, to list them first.
   const foremanId = draft?.foremanId ?? user.id
+  // The site workers, and the other foremen, who often work on site as part of the crew.
+  const workers = useMemo(
+    () => [...db.workers.filter((w) => w.active), ...foremenAsWorkers(db.employees, foremanId)],
+    [db.workers, db.employees, foremanId],
+  )
   const crewIds = useMemo(
     () => crewOf(db.reports, foremanId, today()).filter((c) => c.lastDate >= addDays(today(), -30)).map((c) => c.workerId),
     [db.reports, foremanId],
@@ -170,7 +174,7 @@ export function DailyWorkReportForm({ editId }: {
     })
   }
 
-  const workerName = (id: string) => db.workers.find((w) => w.id === id)?.name ?? id
+  const workerName = (id: string) => crewName(id, db.workers, db.employees)
 
   const submit = () => {
     // Nothing is required. Only times that cannot be right are stopped: an end before the start.

@@ -1,9 +1,15 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { api } from '../../api/client'
 import { useDb } from '../../state/useDb'
+import { useSession } from '../../state/session'
+import { newScope } from '../../domain/projectScope'
+import { suggestProjectCode } from '../../domain/projectInfo'
+import { PhoneWhatsAppFields } from '../../components/ContactFields'
+import { PinField } from '../../components/PinField'
 import { addDays, formatDate, formatDateLong, today } from '../../domain/format'
 import { SCHEDULE_PRESETS, addMonths, describeSchedule, plannedDates } from '../../domain/amc'
-import type { ID, MaintenanceRecord, RecurrenceUnit } from '../../domain/types'
+import type { ID, LatLng, MaintenanceRecord, RecurrenceUnit, RoleKey } from '../../domain/types'
 import { Field, FormError, Modal } from '../../components/ui'
 import { Icon } from '../../components/Icon'
 import { SearchSelect } from '../../components/SearchSelect'
@@ -181,24 +187,70 @@ export function AmcFields({ draft, onChange }: { draft: AmcDraft; onChange: (d: 
   )
 }
 
-/** Start an AMC on an existing project, or edit a contract's term and schedule. */
+/** Who an AMC-only project opened from the AMC form is given to: the person opening it when they run execution. */
+const AMC_MANAGERS: RoleKey[] = ['execution_head', 'execution_pm']
+
+/**
+ * Start an AMC on an existing project, or edit a contract's term and schedule.
+ * A new contract can also be for a new client: the client and an AMC-only
+ * project for their site are made along with it.
+ */
 export function AmcContractModal({
   record, projectId: fixedProject, onClose,
 }: { record?: MaintenanceRecord; projectId?: ID; onClose: () => void }) {
   const db = useDb()
+  const { user } = useSession()
+  const navigate = useNavigate()
   const [projectId, setProjectId] = useState(record?.projectId ?? fixedProject ?? db.projects[0]?.id ?? '')
   const [draft, setDraft] = useState<AmcDraft>(() => (record ? draftFromRecord(record) : emptyAmcDraft()))
   const [error, setError] = useState<string | null>(null)
+  // A new contract: on a project already in the CRM, or for a new client (made here, with its project).
+  const choosing = !record && !fixedProject
+  const [forNew, setForNew] = useState(false)
+  const [client, setClient] = useState({ name: '', phone: '', whatsapp: '', email: '', site: '', projectName: '' })
+  const [siteCoords, setSiteCoords] = useState<LatLng | undefined>()
+  const setClientField = (patch: Partial<typeof client>) => { setClient({ ...client, ...patch }); setError(null) }
 
   const save = () => {
-    if (!projectId) return setError('Pick the project.')
+    if (choosing && forNew) {
+      if (!client.name.trim()) return setError('Enter the new client\'s name.')
+      if (!client.site.trim()) return setError('Enter the site location, so the AMC team knows where to go.')
+    } else if (!projectId) return setError('Pick the project.')
     const problem = validateAmc(draft)
     if (problem) return setError(problem)
     const values = draftToRecord(draft)
     // The free month after handover has no renewal.
     if (record?.type === 'Free Maintenance') Object.assign(values, { renewalDate: undefined, renewalReminderDays: undefined })
     if (record) api.amc.update(record.id, values)
-    else api.amc.create({ ...values, projectId, type: 'AMC' })
+    else if (choosing && forNew) {
+      const made = api.clients.create({
+        name: client.name.trim(),
+        phone: client.phone.trim(),
+        whatsapp: client.whatsapp.trim() || client.phone.trim(),
+        email: client.email.trim() || undefined,
+        address: client.site.trim(),
+      })
+      const manager = AMC_MANAGERS.includes(user.role) ? user.id
+        : db.employees.find((e) => e.role === 'execution_head')?.id ?? db.employees.find((e) => e.role === 'execution_pm')?.id ?? user.id
+      // An AMC-only project, as New Project makes one: it runs for the contract term and is worth the contract value.
+      const project = api.projects.create({
+        ...newScope(),
+        services: { design: false, execution: false, amc: true },
+        code: suggestProjectCode(db.projects),
+        name: client.projectName.trim() || `${made.name} — AMC`,
+        clientId: made.id,
+        siteLocation: client.site.trim(),
+        siteCoords,
+        projectManagerId: manager,
+        startDate: draft.startDate,
+        expectedCompletion: endOf(draft),
+        value: draft.value,
+        amc: values,
+      }, user.id)
+      onClose()
+      navigate(`/projects/${project.id}?tab=maintenance`)
+      return
+    } else api.amc.create({ ...values, projectId, type: 'AMC' })
     onClose()
   }
 
@@ -209,12 +261,25 @@ export function AmcContractModal({
       onClose={onClose}
       footer={<>
         <button onClick={onClose} className="btn-secondary">Cancel</button>
-        <button onClick={save} className="btn-primary">{record ? 'Save schedule' : 'Start AMC'}</button>
+        <button onClick={save} className="btn-primary">{record ? 'Save schedule' : choosing && forNew ? 'Add client & start AMC' : 'Start AMC'}</button>
       </>}
     >
       <div className="space-y-5">
-        {!record && !fixedProject && (
-          <Field label="Project" required hint="Any project — an AMC can follow our own execution or be taken on by itself.">
+        {choosing && (
+          <div className="inline-flex rounded-xl bg-stone-100 p-1" role="group" aria-label="Contract for">
+            {([[false, 'Existing project'], [true, 'New client']] as const).map(([on, label]) => (
+              <button
+                key={label} type="button" aria-pressed={forNew === on}
+                onClick={() => { setForNew(on); setError(null) }}
+                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition ${forNew === on ? 'bg-white text-brand-800 shadow-sm' : 'text-stone-500 hover:text-stone-800'}`}
+              >
+                {on && <Icon name="plus" className="h-4 w-4" />} {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {choosing && !forNew && (
+          <Field label="Project" required hint="Any project — an AMC can follow our own execution or be taken on by itself. A client not in the CRM yet? Choose New client.">
             <SearchSelect
               value={projectId}
               onChange={setProjectId}
@@ -223,6 +288,31 @@ export function AmcContractModal({
               title="Project"
             />
           </Field>
+        )}
+        {choosing && forNew && (
+          <div className="space-y-4 rounded-xl border border-stone-200 bg-stone-50/60 p-4">
+            <p className="text-sm text-stone-600">
+              The client is added to the CRM, with an AMC project for their site (code {suggestProjectCode(db.projects)}), and this contract on it.
+            </p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Client name" required>
+                <input className="input" value={client.name} onChange={(e) => setClientField({ name: e.target.value })} />
+              </Field>
+              <Field label="Email">
+                <input type="email" className="input" value={client.email} onChange={(e) => setClientField({ email: e.target.value })} />
+              </Field>
+            </div>
+            <PhoneWhatsAppFields phone={client.phone} whatsapp={client.whatsapp} onChange={(numbers) => setClientField(numbers)} />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Site location" required>
+                <input className="input" value={client.site} placeholder="e.g. Kakkanad, Kochi" onChange={(e) => setClientField({ site: e.target.value })} />
+              </Field>
+              <Field label="Project name" hint={`Left blank: “${client.name.trim() || 'Client'} — AMC”.`}>
+                <input className="input" value={client.projectName} onChange={(e) => setClientField({ projectName: e.target.value })} />
+              </Field>
+            </div>
+            <PinField value={siteCoords} onChange={setSiteCoords} query={client.site} />
+          </div>
         )}
         <AmcFields draft={draft} onChange={(d) => { setDraft(d); setError(null) }} />
         <FormError message={error} />

@@ -17,6 +17,12 @@ export function useQuoteAccess() {
   // The scope proposal is the design team's too: it sets out the design consultancy and its fee.
   const team = (kind: CommercialDoc): ModuleKey => (kind === 'Quotation' ? 'Execution' : 'Design')
   return {
+    /**
+     * Whether the document shows at all. The execution quotation is for Accounts
+     * and Execution only — the design team does not see it, anywhere. The scope
+     * proposal and the BOQ show to everyone who sees the project.
+     */
+    canSee: (kind: CommercialDoc) => kind !== 'Quotation' || can('Accounts', 'view') || can('Execution', 'view'),
     canCreate: (kind: CommercialDoc) => can('Accounts', 'create') || can(team(kind), 'create'),
     canEdit: (kind: CommercialDoc) => can('Accounts', 'edit') || can(team(kind), 'edit'),
     canDelete: (kind: CommercialDoc) => can('Accounts', 'delete') || can(team(kind), 'delete'),
