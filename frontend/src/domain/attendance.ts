@@ -53,7 +53,8 @@ export function resolveDay(
   kind: PersonKind, personId: ID, date: string,
   register: Map<string, AttendanceEntry>, workerReports: WorkerReportIndex,
 ): ResolvedDay | undefined {
-  const reports = kind === 'worker' ? workerReports.get(personId)?.get(date) ?? [] : []
+  // A foreman ticked on another foreman's report worked that day too, so staff are looked up as well.
+  const reports = workerReports.get(personId)?.get(date) ?? []
   const projectIds = reports.map((r) => r.projectId)
   const marked = register.get(registerKey(kind, personId, date))
   if (marked) {

@@ -424,7 +424,7 @@ function LeadDocuments({ lead, onClose }: { lead: Lead; onClose: () => void }) {
       ) : (
         <ul className="space-y-2">
           {projects.map((project) => {
-            const docs = db.quotations.filter((q) => q.projectId === project.id).sort((a, b) => b.date.localeCompare(a.date))
+            const docs = db.quotations.filter((q) => q.projectId === project.id && access.canSee(q.kind)).sort((a, b) => b.date.localeCompare(a.date))
             return (
               <li key={project.id} className="rounded-xl border border-stone-200 p-3">
                 <div className="flex items-start justify-between gap-2">

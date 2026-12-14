@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useDb } from '../../state/useDb'
 import { usePermissions } from '../../state/permissions'
 import { computeProgress, projectType } from '../../domain/progress'
-import { quotationApproved, scopeApproved } from '../../domain/commercial'
+import { scopeApproved } from '../../domain/commercial'
 import { useSort, type SortOption } from '../../components/SortControl'
 import { daysBetween, formatCurrency, formatDate, today } from '../../domain/format'
 import { amcProgress, describeSchedule, occurrencesFor } from '../../domain/amc'
@@ -40,12 +40,11 @@ export function ProjectList({ scope }: { scope: 'all' | 'design' | 'execution' |
   // Values are Accounts' business; other roles see the projects without them.
   const canSeeMoney = can('Accounts', 'view')
   const [category, setCategory] = useState<ProjectCategory | 'all'>('all')
-  // Design projects filter on the client approving the scope; execution ones on the quotation being accepted.
+  // Design projects filter on the client approving the scope. Execution has no such filter:
+  // its projects are there because their quotation was approved.
   const [approval, setApproval] = useState<'all' | 'approved' | 'pending'>('all')
-  const approvalCheck = scope === 'design' ? (p: Project) => scopeApproved(p, db.quotations)
-    : scope === 'execution' ? (p: Project) => quotationApproved(p, db.quotations)
-    : null
-  const approvalLabel = scope === 'design' ? 'Scope approved' : 'Quotation approved'
+  const approvalCheck = scope === 'design' ? (p: Project) => scopeApproved(p, db.quotations) : null
+  const approvalLabel = 'Scope approved'
 
   const clientName = (id: string) => db.clients.find((c) => c.id === id)?.name ?? '—'
   const managerName = (id: string) => db.employees.find((e) => e.id === id)?.name ?? '—'
@@ -105,7 +104,7 @@ export function ProjectList({ scope }: { scope: 'all' | 'design' | 'execution' |
             options={[
               { key: 'all', label: 'Any approval', count: ofCategory.length },
               { key: 'approved', label: approvalLabel, count: approvedCount },
-              { key: 'pending', label: scope === 'design' ? 'Scope not approved yet' : 'Quotation not approved yet', count: ofCategory.length - approvedCount },
+              { key: 'pending', label: 'Scope not approved yet', count: ofCategory.length - approvedCount },
             ]}
           />
         )}

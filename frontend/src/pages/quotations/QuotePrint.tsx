@@ -14,6 +14,7 @@ import { type Block } from './paginate'
 import { SpecText } from './editors'
 import { Accent, Band, CREAM, Cover, DARK, LINE, MUTED, Message, PageTitle, PrintShell, RADIUS, SAGE, SAND, TINT } from './printKit'
 import { ScopePrintView } from './ScopePrint'
+import { useQuoteAccess } from './access'
 
 /**
  * A BOQ or quotation as printed pages, after the company's own quotation:
@@ -27,6 +28,7 @@ export function QuotePrint() {
   const { quoteId = '' } = useParams()
   const db = useDb()
   const { canView } = usePermissions()
+  const { canSee } = useQuoteAccess()
   const quote = db.quotations.find((q) => q.id === quoteId)
   const project = quote && db.projects.find((p) => p.id === quote.projectId)
   const client = partyOf(db, project)
@@ -35,6 +37,7 @@ export function QuotePrint() {
     return <Message title="You cannot open this document." />
   }
   if (!quote || !project) return <Message title="Document not found." />
+  if (!canSee(quote.kind)) return <Message title="You cannot open this document." />
   if (quote.kind === 'Scope') return <ScopePrintView quote={quote} project={project} client={client} settings={db.settings.documents} />
   return <PrintView quote={quote} project={project} client={client} settings={db.settings.documents} />
 }

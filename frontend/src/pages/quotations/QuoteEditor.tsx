@@ -19,16 +19,19 @@ import { AreasEditor } from './AreasEditor'
 import { PlantsSection } from './PlantsSection'
 import { NumberInput, PaymentStagesEditor, SectionCard, ServicesEditor, Switch, TitledListEditor } from './editors'
 import { ScopeEditor } from './ScopeEditor'
+import { NoAccess } from '../misc/Fallbacks'
 
 /** Opens the document named in the URL; keyed by id so moving to another document starts afresh. */
 export function QuoteEditorPage() {
   const { quoteId = '' } = useParams()
   const db = useDb()
+  const { canSee } = useQuoteAccess()
   const quote = db.quotations.find((q) => q.id === quoteId)
   const project = quote && db.projects.find((p) => p.id === quote.projectId)
   if (!quote || !project) {
     return <EmptyState title="Document not found." hint="It may have been deleted." icon="doc" />
   }
+  if (!canSee(quote.kind)) return <NoAccess />
   if (quote.kind === 'Scope') return <ScopeEditor key={quote.id} initial={quote} />
   return <QuoteEditor key={quote.id} initial={quote} />
 }

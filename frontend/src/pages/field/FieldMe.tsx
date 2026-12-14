@@ -175,8 +175,9 @@ export function FieldProfile() {
   const manager = db.employees.find((e) => e.id === user.reportsTo)
   const sites = db.siteAssignments
     .filter((a) => a.foremanId === user.id)
-    .map((a) => db.projects.find((p) => p.id === a.projectId))
-    .filter((p) => p && p.status !== 'Completed')
+    .map((a) => ({ a, p: db.projects.find((p) => p.id === a.projectId) }))
+    .filter(({ a, p }) => p && (a.amc || p.status !== 'Completed'))
+    .map(({ p }) => p)
 
   const choosePhoto = async (file?: File) => {
     if (file) api.employees.update(user.id, { photo: await storeProfilePhoto(file) })

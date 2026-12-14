@@ -26,7 +26,8 @@ export function FieldCrewList() {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
 
-  const crew = useMemo(() => crewOf(db.reports, user.id, today()), [db.reports, user.id])
+  // Site workers only: foremen who worked in the crew are staff, with no worker page.
+  const crew = useMemo(() => crewOf(db.reports, user.id, today()).filter((c) => !db.employees.some((e) => e.id === c.workerId)), [db.reports, db.employees, user.id])
   const month = today().slice(0, 7)
   const worker = (id: string) => db.workers.find((w) => w.id === id)
   const q = query.trim().toLowerCase()

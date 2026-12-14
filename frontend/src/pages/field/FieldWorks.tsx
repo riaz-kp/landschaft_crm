@@ -10,6 +10,7 @@ import { RepeaterView } from '../../components/RepeaterList'
 import { FieldCard } from '../../shells/FieldShell'
 import { FieldCrewList } from './FieldWorkers'
 import { StoredImg } from '../../components/StoredImage'
+import { crewName } from '../../domain/workers'
 
 function monthName(month: string) {
   return new Date(month + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
@@ -137,7 +138,7 @@ export function FieldReportView() {
   if (!report) return <p className="text-sm text-stone-500">Report not found.</p>
 
   const present = report.attendance.filter((a) => a.present)
-  const workerName = (id: string) => db.workers.find((w) => w.id === id)?.name ?? id
+  const workerName = (id: string) => crewName(id, db.workers, db.employees)
   const reviewer = db.employees.find((e) => e.id === report.reviewedBy)?.name
   // Their own report can be changed on its day until it is approved; later only the CEO can.
   const editable = report.date === today() && report.status !== 'Approved'
@@ -180,7 +181,9 @@ export function FieldReportView() {
         <ul className="divide-y divide-stone-100">
           {present.map((a) => (
             <li key={a.workerId} className="flex items-center justify-between py-1.5 text-sm">
-              <Link to={`/field/workers/${a.workerId}`} className="font-medium text-stone-800 hover:text-brand-700">{workerName(a.workerId)}</Link>
+              {db.workers.some((w) => w.id === a.workerId)
+                ? <Link to={`/field/workers/${a.workerId}`} className="font-medium text-stone-800 hover:text-brand-700">{workerName(a.workerId)}</Link>
+                : <span className="font-medium text-stone-800">{workerName(a.workerId)} <span className="text-xs font-normal text-stone-400">· Foreman</span></span>}
               <span className="tabular-nums text-stone-500">{formatTime(a.checkIn || report.startTime)} – {formatTime(a.checkOut || report.endTime)}</span>
             </li>
           ))}

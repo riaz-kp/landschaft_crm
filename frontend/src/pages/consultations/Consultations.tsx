@@ -21,7 +21,6 @@ import { SearchSelect } from '../../components/SearchSelect'
 import { PinField } from '../../components/PinField'
 import { directionsUrl } from '../../components/mapLinks'
 import { clientOptions, leadOptions } from '../../components/pickerOptions'
-import { DiaryMap, type DiaryItem } from './DiaryMap'
 import { DIARY_COLOUR } from '../../components/mapPins'
 
 const MODES: Consultation['mode'][] = ['Office', 'Site', 'Phone', 'Video']
@@ -69,7 +68,6 @@ export function Consultations() {
   const [booking, setBooking] = useState<Draft | null>(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const [visitId, setVisitId] = useState<string | null>(null)
-  const [view, setView] = useState<'calendar' | 'map'>('calendar')
   const canSeeVisits = canView('Site Visits')
   const [show, setShow] = useState({ consultations: true, visits: true })
   const showVisits = show.visits && canSeeVisits
@@ -109,27 +107,6 @@ export function Consultations() {
   const anyTime = days.some((d) => weekVisits.some((v) => v.date === d && !onGrid(v)))
   const hasItems = (date: string) => shownConsultations.some((c) => c.date === date) || weekVisits.some((v) => v.date === date)
 
-  // Everything the map can show, before its own date range is applied.
-  const mapItems: DiaryItem[] = [
-    ...(show.consultations ? diary.filter((c) => c.status !== 'Cancelled') : []).map((c): DiaryItem => {
-      const place = consultationPlace(c, db.projects)
-      return {
-        id: c.id, kind: 'consultation', date: c.date, time: c.start, title: c.purpose, done: c.status === 'Completed',
-        sub: `${name(c)} · ${c.mode}`, place,
-        missing: place ? undefined : c.mode === 'Site' ? 'site not pinned — open it to pin the place' : `${c.mode.toLowerCase()} meeting, no site to map`,
-      }
-    }),
-    ...(showVisits ? db.siteVisits.filter((v) => v.status !== 'Cancelled') : []).map((v): DiaryItem => {
-      const place = visitPlace(v, db.projects)
-      const people = visitPeople(v)
-      return {
-        id: v.id, kind: 'visit', date: v.date, time: v.time, title: `Site visit — ${visitSubject(v, db.leads, db.clients)}`,
-        done: v.status === 'Completed', sub: `${staffName(v.assignedTo)}${people.length > 1 ? ` + ${people.length - 1}` : ''} · ${v.location}`,
-        place, missing: place ? undefined : 'not pinned — edit the visit to pin it',
-      }
-    }),
-  ]
-
   return (
     <div>
       <PageHeader
@@ -165,20 +142,8 @@ export function Consultations() {
         </div>
       )}
 
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl bg-stone-200/60 p-1" role="group" aria-label="View">
-          {([['calendar', 'Calendar', 'calendar'], ['map', 'Map', 'map']] as const).map(([key, label, icon]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setView(key)}
-              aria-pressed={view === key}
-              className={`flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-sm font-semibold transition ${view === key ? 'bg-white text-brand-800 shadow-sm' : 'text-stone-500 hover:text-stone-800'}`}
-            >
-              <Icon name={icon} className="h-4 w-4" /> {label}
-            </button>
-          ))}
-        </div>
+      {/* The map of where everything is lives on the Site Visits tab. */}
+      <div className="mb-4 flex flex-wrap items-center justify-end gap-3">
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-stone-200 bg-white px-4 py-2 shadow-sm">
           <span className="text-[11px] font-semibold uppercase tracking-wider text-stone-400">Show</span>
           <Checkbox
@@ -197,19 +162,6 @@ export function Consultations() {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-4">
-        {view === 'map' ? (
-          <Section
-            className="xl:col-span-3"
-            title="Where everything is"
-            description="Site consultations and site visits on the map. Office, phone and video meetings have no site, so they are listed without a pin."
-          >
-            <DiaryMap
-              items={mapItems}
-              week={[days[0], days[5]]}
-              onOpen={(i) => (i.kind === 'visit' ? setVisitId(i.id) : setOpenId(i.id))}
-            />
-          </Section>
-        ) : (
         <Section
           className="xl:col-span-3"
           title={`${formatDateLong(days[0])} – ${formatDateLong(days[5])}`}
@@ -359,7 +311,6 @@ export function Consultations() {
             {showVisits && <><span className="ml-4 mr-1 inline-block h-2.5 w-2.5 rounded-sm bg-sky-500 align-middle" /> site visit</>}
           </p>
         </Section>
-        )}
 
         <div className="space-y-6">
           {show.consultations && (
@@ -454,6 +405,20 @@ export function Consultations() {
       )}
       {openedVisit && <VisitDetailsModal visit={openedVisit} onClose={() => setVisitId(null)} />}
     </div>
+  )
+}
+
+/** A consultation opened from elsewhere, such as the Site Visits map, with the same rights as on the diary. */
+export function ConsultationDetailsModal({ consultation, onClose }: { consultation: Consultation; onClose: () => void }) {
+  const db = useDb()
+  const { user, roleKey } = useSession()
+  return (
+    <DetailsModal
+      consultation={consultation}
+      canManage={can.manageConsultations(roleKey) || hostsOf(consultation, db.employees).includes(user.id)}
+      isBooker={consultation.bookedBy === user.id}
+      onClose={onClose}
+    />
   )
 }
 

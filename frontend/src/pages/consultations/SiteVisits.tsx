@@ -9,10 +9,10 @@ import { addDays, formatDate, formatDateLong, formatTime, today, whatsappUrl } f
 import {
   REMIND_OPTIONS, isOnVisit, remindLabel, visitPeople, visitReminderText, visitSubject,
 } from '../../domain/siteVisits'
-import type { Employee, SiteVisit, SiteVisitStatus } from '../../domain/types'
+import type { Consultation, Employee, SiteVisit, SiteVisitStatus } from '../../domain/types'
 import {
   PageHeader, Section, StatusBadge, Table, EmptyState, Pills, SearchInput, Toolbar, RowActions,
-  ConfirmDialog, Modal, Field, FormError, StatTile, Badge, Avatar,
+  ConfirmDialog, Modal, Field, FormError, StatTile, Badge, Avatar, Checkbox,
 } from '../../components/ui'
 import { Icon } from '../../components/Icon'
 import { SearchSelect } from '../../components/SearchSelect'
@@ -20,9 +20,12 @@ import { PeoplePicker } from '../../components/PeoplePicker'
 import { TimeInput } from '../../components/TimeInput'
 import { PinField } from '../../components/PinField'
 import { directionsUrl } from '../../components/mapLinks'
-import { clientSite, mapLinkLine, visitPlace } from '../../domain/places'
+import { clientSite, consultationPlace, mapLinkLine, visitPlace } from '../../domain/places'
+import { hostsOf, partyName } from '../../domain/consultations'
 import { clientOptions, employeeOptions, leadOptions } from '../../components/pickerOptions'
 import { DiaryMap, type DiaryItem } from './DiaryMap'
+import { ConsultationDetailsModal } from './Consultations'
+import { DIARY_COLOUR } from '../../components/mapPins'
 
 const STATUSES: SiteVisitStatus[] = ['Scheduled', 'Completed', 'Cancelled']
 type Filter = 'upcoming' | 'mine' | 'past' | 'all'
@@ -44,6 +47,9 @@ export function SiteVisits() {
   const [reminding, setReminding] = useState<SiteVisit | null>(null)
   // The list, or the visits on a map with my location and a route through them.
   const [view, setView] = useState<View>('list')
+  // The map can show site consultations too — the map that was on the Consultations tab.
+  const [mapConsultations, setMapConsultations] = useState(true)
+  const [consultationId, setConsultationId] = useState<string | null>(null)
 
   const subject = (v: SiteVisit) => visitSubject(v, db.leads, db.clients)
   const staffName = (id: string) => db.employees.find((e) => e.id === id)?.name ?? '—'
@@ -84,6 +90,26 @@ export function SiteVisits() {
       place, missing: place ? undefined : 'not pinned — edit the visit to pin it',
     }
   })
+  // Consultations held at a site; office, phone and video meetings have no place to pin.
+  const consultationItems: DiaryItem[] = mapConsultations
+    ? db.consultations.filter((c) => {
+      if (c.status === 'Cancelled' || c.mode !== 'Site') return false
+      // The same choice as the visits: upcoming, mine, past or all.
+      const ahead = c.date >= today() && c.status === 'Scheduled'
+      if (filter === 'upcoming') return ahead
+      if (filter === 'mine') return ahead && (hostsOf(c, db.employees).includes(user.id) || c.bookedBy === user.id)
+      if (filter === 'past') return !ahead
+      return true
+    }).filter((c) => !q || [c.purpose, c.location ?? ''].some((t) => t.toLowerCase().includes(q))).map((c: Consultation) => {
+      const place = consultationPlace(c, db.projects)
+      return {
+        id: c.id, kind: 'consultation', date: c.date, time: c.start, title: c.purpose, done: c.status === 'Completed',
+        sub: `${partyName(c, db.clients, db.leads, db.employees)} · Site consultation`, place,
+        missing: place ? undefined : 'site not pinned — open it to pin the place',
+      }
+    })
+    : []
+  const openedConsultation = db.consultations.find((c) => c.id === consultationId)
 
   return (
     <div>
@@ -132,10 +158,24 @@ export function SiteVisits() {
       </Toolbar>
 
       {view === 'map' ? (
-        <Section>
+        <Section
+          title="Where everything is"
+          description="Site visits, and consultations held at a site, on the map."
+          actions={
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span className="flex items-center gap-1.5 text-sm text-stone-700"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: DIARY_COLOUR.visit }} /> Site visits</span>
+              <Checkbox
+                checked={mapConsultations}
+                onChange={setMapConsultations}
+                label={<span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: DIARY_COLOUR.consultation }} /> Site consultations</span>}
+              />
+            </div>
+          }
+        >
           <DiaryMap
-            items={mapItems} filtered week={[today(), addDays(today(), 6)]}
+            items={[...mapItems, ...consultationItems]} filtered week={[today(), addDays(today(), 6)]}
             onOpen={(item) => {
+              if (item.kind === 'consultation') return setConsultationId(item.id)
               const visit = db.siteVisits.find((v) => v.id === item.id)
               if (visit && can('Site Visits', 'edit')) setEditing(visit)
             }}
@@ -208,6 +248,7 @@ export function SiteVisits() {
       </Section>
       )}
 
+      {openedConsultation && <ConsultationDetailsModal consultation={openedConsultation} onClose={() => setConsultationId(null)} />}
       {editing && <SiteVisitFormModal visit={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
       {reminding && <RemindTeamModal visit={reminding} onClose={() => setReminding(null)} />}
       {deleting && (

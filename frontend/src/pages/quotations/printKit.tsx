@@ -86,8 +86,10 @@ export function PrintShell({ quote, project, client, settings, title, cover, blo
   }, [quote.number, client?.name, project.name])
 
   // Fit the page to a phone's width on screen; printing always uses the real size.
+  // The screen's width, not innerWidth: on a phone, innerWidth grows to fit a page
+  // wider than the screen, so the page never shrank and the WhatsApp dialog opened off-screen.
   useEffect(() => {
-    const fit = () => setZoom(Math.min(1, (window.innerWidth - 24) / PAGE_W))
+    const fit = () => setZoom(Math.min(1, (Math.min(window.innerWidth, document.documentElement.clientWidth) - 24) / PAGE_W))
     fit()
     window.addEventListener('resize', fit)
     return () => window.removeEventListener('resize', fit)

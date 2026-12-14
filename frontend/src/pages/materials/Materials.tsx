@@ -14,7 +14,7 @@ import { SearchSelect } from '../../components/SearchSelect'
 import { projectOptions } from '../../components/pickerOptions'
 import { useSort } from '../../components/SortControl'
 import { Icon } from '../../components/Icon'
-import { viewPath } from '../quotations/access'
+import { useQuoteAccess, viewPath } from '../quotations/access'
 import { StoredImg } from '../../components/StoredImage'
 import { compressImage } from '../../components/imageResize'
 import { storePhoto } from '../../data/files'
@@ -62,7 +62,13 @@ export function Materials() {
   const [open, setOpen] = useState<MaterialRow | 'new' | null>(null)
   const [view, setView] = useMaterialView()
 
-  const rows = useMemo(() => materialRows(db.materials, db.quotations), [db.materials, db.quotations])
+  // Quotations hidden from this person (design, without Accounts or Execution) give no rates or links here.
+  const { canSee } = useQuoteAccess()
+  const seeQuotations = canSee('Quotation')
+  const rows = useMemo(
+    () => materialRows(db.materials, seeQuotations ? db.quotations : db.quotations.filter((q) => q.kind !== 'Quotation')),
+    [db.materials, db.quotations, seeQuotations],
+  )
   const q = query.trim().toLowerCase()
   const inSource = (row: MaterialRow, s: SourceFilter) => s === 'all' || (s === 'documents' ? row.uses.length > 0 : Boolean(row.record))
   const { sort, control: sortControl } = useSort<MaterialRow>('materials', [

@@ -209,6 +209,15 @@
   .quote-sheet {
     zoom: var(--zoom, 1);
   }
+  /* While a PDF is made: real size, fixed behind everything so the page does not widen or jump. */
+  .quote-sheet.quote-capturing {
+    zoom: 1;
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
 }
 
 /* A table's rounded frame draws its outline, so the last row on the page needs no rule of its own. */

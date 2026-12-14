@@ -276,6 +276,32 @@ function winLead(db: DbShape, leadId: ID, by?: ID) {
 }
 
 /** A visit report as stored on the visit. */
+/** The foremen on a project's running AMC teams — the contracts' teams and their visits'. */
+function amcForemen(db: DbShape, projectId: ID): Set<ID> {
+  const foremen = new Set(db.employees.filter((e) => e.role === 'foreman').map((e) => e.id))
+  const ids = db.maintenance
+    .filter((m) => m.projectId === projectId && m.endDate >= today())
+    .flatMap((m) => [...m.teamIds, ...m.visits.flatMap((v) => v.teamIds)])
+  return new Set(ids.filter((id) => foremen.has(id)))
+}
+
+/**
+ * Keeps a project's AMC foremen assigned to its site, so it shows under My
+ * Sites in their field app (which cannot read AMC contracts). Assignments made
+ * this way carry `amc` and go when the foreman is off every AMC team of the site.
+ */
+function syncAmcForemen(db: DbShape, projectId: ID) {
+  const onTeam = amcForemen(db, projectId)
+  const here = db.siteAssignments.filter((a) => a.projectId === projectId)
+  const add = [...onTeam].filter((id) => !here.some((a) => a.foremanId === id))
+  const drop = here.filter((a) => a.amc && !onTeam.has(a.foremanId))
+  if (!add.length && !drop.length) return
+  db.siteAssignments = [
+    ...db.siteAssignments.filter((a) => !drop.includes(a)),
+    ...add.map((foremanId) => ({ foremanId, projectId, amc: true })),
+  ]
+}
+
 function reportFields(report: VisitReport): Pick<MaintenanceVisit, 'notes' | 'issues' | 'photos' | 'files' | 'photoCount'> {
   return {
     notes: report.notes,
@@ -377,6 +403,7 @@ export const adapter: Api = {
         // Selling AMC with the project opens its maintenance contract straight away.
         if (input.services.amc && input.amc) {
           db.maintenance.push({ ...input.amc, id: nextId('m'), projectId: id, type: 'AMC', visits: [] })
+          syncAmcForemen(db, id)
         }
       })
       return project
@@ -436,9 +463,11 @@ export const adapter: Api = {
 
     setForemen(projectId, foremanIds) {
       store.update((db) => {
+        // Those there for the AMC keep that mark, so they still go when they leave its team.
+        const viaAmc = new Set(db.siteAssignments.filter((a) => a.projectId === projectId && a.amc).map((a) => a.foremanId))
         db.siteAssignments = [
           ...db.siteAssignments.filter((a) => a.projectId !== projectId),
-          ...[...new Set(foremanIds)].map((foremanId) => ({ foremanId, projectId })),
+          ...[...new Set(foremanIds)].map((foremanId) => (viaAmc.has(foremanId) ? { foremanId, projectId, amc: true } : { foremanId, projectId })),
         ]
       })
     },
@@ -954,34 +983,43 @@ export const adapter: Api = {
         db.maintenance.push(record)
         const project = db.projects.find((p) => p.id === input.projectId)
         if (project && input.type === 'AMC') project.services = { ...project.services, amc: true }
+        syncAmcForemen(db, input.projectId)
       })
       return record
     },
     update(recordId, patch) {
       store.update((db) => {
         const record = db.maintenance.find((m) => m.id === recordId)
-        if (record) Object.assign(record, patch)
+        if (!record) return
+        Object.assign(record, patch)
+        syncAmcForemen(db, record.projectId)
       })
     },
     remove(recordId) {
       store.update((db) => {
         const index = db.maintenance.findIndex((m) => m.id === recordId)
-        if (index >= 0) db.maintenance.splice(index, 1)
+        if (index < 0) return
+        const [record] = db.maintenance.splice(index, 1)
+        syncAmcForemen(db, record.projectId)
       })
     },
     scheduleVisit(recordId, date, teamIds, plannedFor) {
       store.update((db) => {
         const record = db.maintenance.find((m) => m.id === recordId)
-        record?.visits.push({ id: nextId('mv'), date, teamIds, notes: '', issues: [], photoCount: 0, done: false, plannedFor })
+        if (!record) return
+        record.visits.push({ id: nextId('mv'), date, teamIds, notes: '', issues: [], photoCount: 0, done: false, plannedFor })
+        syncAmcForemen(db, record.projectId)
       })
     },
     moveVisit(recordId, visitId, date, teamIds) {
       store.update((db) => {
-        const visit = db.maintenance.find((m) => m.id === recordId)?.visits.find((v) => v.id === visitId)
-        if (!visit) return
+        const record = db.maintenance.find((m) => m.id === recordId)
+        const visit = record?.visits.find((v) => v.id === visitId)
+        if (!record || !visit) return
         visit.plannedFor = visit.plannedFor ?? visit.date
         visit.date = date
         visit.teamIds = teamIds
+        syncAmcForemen(db, record.projectId)
       })
     },
     completeVisit(recordId, visitId, report) {
@@ -995,10 +1033,25 @@ export const adapter: Api = {
     recordVisit(recordId, input) {
       store.update((db) => {
         const record = db.maintenance.find((m) => m.id === recordId)
-        record?.visits.push({
+        if (!record) return
+        record.visits.push({
           id: nextId('mv'), date: input.date, plannedFor: input.plannedFor, teamIds: input.teamIds,
           done: true, ...reportFields(input),
         })
+        syncAmcForemen(db, record.projectId)
+      })
+    },
+    syncForemen() {
+      // Contracts made before foremen were assigned through their AMC team: assign them now.
+      const projects = [...new Set(store.db.maintenance.map((m) => m.projectId))]
+      const missing = projects.filter((projectId) => {
+        const here = store.db.siteAssignments.filter((a) => a.projectId === projectId)
+        const onTeam = amcForemen(store.db, projectId)
+        return [...onTeam].some((id) => !here.some((a) => a.foremanId === id)) || here.some((a) => a.amc && !onTeam.has(a.foremanId))
+      })
+      if (!missing.length) return
+      store.update((db) => {
+        for (const projectId of missing) syncAmcForemen(db, projectId)
       })
     },
   },

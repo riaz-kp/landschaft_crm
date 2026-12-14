@@ -18,16 +18,19 @@ import { SpecText } from './editors'
 import { CREAM, Card, Num, PaymentCard } from './viewKit'
 import { ScopeView } from './ScopeView'
 import { SendDocLink } from './SendDoc'
+import { NoAccess } from '../misc/Fallbacks'
 
 /** Opens the document named in the URL as a page that fits any screen. */
 export function QuoteViewPage() {
   const { quoteId = '' } = useParams()
   const db = useDb()
+  const { canSee } = useQuoteAccess()
   const quote = db.quotations.find((q) => q.id === quoteId)
   const project = quote && db.projects.find((p) => p.id === quote.projectId)
   if (!quote || !project) {
     return <EmptyState title="Document not found." hint="It may have been deleted." icon="doc" />
   }
+  if (!canSee(quote.kind)) return <NoAccess />
   const client = partyOf(db, project)
   if (quote.kind === 'Scope') return <ScopeView quote={quote} project={project} client={client} settings={db.settings.documents} />
   return <QuoteView quote={quote} project={project} client={client} settings={db.settings.documents} />

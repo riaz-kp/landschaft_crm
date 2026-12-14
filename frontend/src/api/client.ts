@@ -195,6 +195,8 @@ export interface Api {
     completeVisit(recordId: ID, visitId: ID, report: VisitReport): void
     /** Records a visit that was done straight off the schedule, with no visit booked first. */
     recordVisit(recordId: ID, input: { date: string; plannedFor?: string; teamIds: ID[] } & VisitReport): void
+    /** Assigns every AMC team's foremen to the team's site, where that is missing — for contracts made before it was automatic. */
+    syncForemen(): void
   }
   projectChat: {
     post(input: Omit<ProjectMessage, 'id' | 'at'>): ProjectMessage

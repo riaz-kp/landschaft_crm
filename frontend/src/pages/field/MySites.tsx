@@ -21,13 +21,10 @@ export function MySites() {
   const navigate = useNavigate()
   const [mapFor, setMapFor] = useState<string | null>(null)
 
-  const myProjectIds = db.siteAssignments
-    .filter((a) => a.foremanId === user.id)
-    .map((a) => a.projectId)
+  const mine = db.siteAssignments.filter((a) => a.foremanId === user.id)
 
-  const sites = db.projects.filter(
-    (p) => myProjectIds.includes(p.id) && p.status !== 'Completed',
-  )
+  // A finished project still shows while the foreman is on its AMC team: maintenance goes on after handover.
+  const sites = db.projects.filter((p) => mine.some((a) => a.projectId === p.id && (a.amc || p.status !== 'Completed')))
 
   return (
     <div>

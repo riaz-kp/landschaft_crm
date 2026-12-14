@@ -19,7 +19,8 @@ export function ForemanCrew({ foreman }: { foreman: Employee }) {
   const [query, setQuery] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
 
-  const crew = useMemo(() => crewOf(db.reports, foreman.id, today()), [db.reports, foreman.id])
+  // Site workers only: foremen who worked in the crew are staff, with no worker page.
+  const crew = useMemo(() => crewOf(db.reports, foreman.id, today()).filter((c) => !db.employees.some((e) => e.id === c.workerId)), [db.reports, db.employees, foreman.id])
   const month = today().slice(0, 7)
   const worker = (id: string) => db.workers.find((w) => w.id === id)
   const project = (id: string) => db.projects.find((p) => p.id === id)
