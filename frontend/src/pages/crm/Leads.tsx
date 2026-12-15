@@ -195,6 +195,7 @@ export function Leads() {
                   >
                     {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
                   </select>
+                  <SentFlags lead={lead} canEdit={can('CRM', 'edit')} className="mt-1.5" />
                 </td>
                 <td className="td">
                   {lead.clientId ? (
@@ -309,6 +310,7 @@ function LeadDrawer({
               </button>
             ))}
           </div>
+          <SentFlags lead={lead} canEdit={canEdit} className="mt-2.5" />
         </div>
 
         <dl className="divide-y divide-stone-100 border-y border-stone-100">
@@ -604,6 +606,7 @@ function LeadBoard({
                   <p className="text-sm font-medium text-stone-900">{lead.name}</p>
                   {lead.location && <p className="mt-0.5 truncate text-xs text-stone-500">{lead.location}</p>}
                   {lead.requirement && <p className="mt-1.5 line-clamp-2 text-xs text-stone-600">{lead.requirement}</p>}
+                  <SentFlags lead={lead} canEdit={canEdit} className="mt-2" />
                   <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-stone-500">
                     <span className="min-w-0 truncate" title={sourceText(lead)}><Badge tone="stone">{lead.source}</Badge></span>
                     <span className="truncate">{ownerName(lead.ownerId)}</span>
@@ -644,6 +647,42 @@ function LeadBoard({
               )}
             </div>
           </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/**
+ * Whether the lead's scope and quotation have gone to the client. A lead in the
+ * Scope or Quotation column always shows that stage's flag; the other shows once
+ * it has been sent. Tapping one marks it sent (today) or not sent.
+ */
+function SentFlags({ lead, canEdit, className = '' }: { lead: Lead; canEdit: boolean; className?: string }) {
+  const { user } = useSession()
+  const kinds = (['Scope', 'Quotation'] as const).filter((kind) =>
+    lead.status === kind || (kind === 'Scope' ? lead.scopeSent : lead.quotationSent))
+  if (!kinds.length) return null
+  return (
+    <div className={`flex flex-wrap gap-1.5 ${className}`}>
+      {kinds.map((kind) => {
+        const sent = kind === 'Scope' ? lead.scopeSent : lead.quotationSent
+        const label = sent ? `${kind} sent · ${formatDate(sent)}` : `${kind} not sent`
+        const look = sent
+          ? 'border-brand-200 bg-brand-50 text-brand-800'
+          : 'border-amber-200 bg-amber-50 text-amber-800'
+        const body = <><Icon name={sent ? 'check' : 'clock'} className="h-3 w-3 shrink-0" /> <span className="truncate">{label}</span></>
+        return canEdit ? (
+          <button
+            key={kind} type="button"
+            onClick={(e) => { e.stopPropagation(); api.leads.setSent(lead.id, kind, !sent, user.id) }}
+            title={sent ? `Mark the ${kind.toLowerCase()} as not sent` : `Mark the ${kind.toLowerCase()} as sent today`}
+            className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold transition hover:brightness-95 ${look}`}
+          >
+            {body}
+          </button>
+        ) : (
+          <span key={kind} className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${look}`}>{body}</span>
         )
       })}
     </div>

@@ -122,6 +122,8 @@ export interface Api {
   leads: Crud<Lead, Omit<Lead, 'id' | 'createdAt'>> & {
     /** Won confirms the lead's enquiry projects: they get its client (made then if needed) and appear in Projects. */
     setStatus(leadId: ID, status: Lead['status'], by?: ID): void
+    /** Marks the lead's scope or quotation as sent to the client (today), or as not sent. */
+    setSent(leadId: ID, kind: 'Scope' | 'Quotation', sent: boolean, by: ID): void
     /** Makes a client from the lead and marks it won, confirming its enquiry projects. */
     convert(leadId: ID, by?: ID): Client
     /**

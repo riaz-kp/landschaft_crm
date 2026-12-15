@@ -1,12 +1,14 @@
 import { PAGE_H, PAGE_W, imagesLoaded } from './printKit'
 import { textLayer } from './pdfText'
+import { vectorLayer } from './pdfVector'
 
 /**
  * The document's A4 pages, as laid out on screen, made into a PDF file in the
- * browser: each page is drawn as a picture by the browser itself (so it looks
- * exactly as printed) and placed on an A4 page, and its text is written over
- * the picture as real text (see pdfText.ts), so it stays sharp when zoomed and
- * can be selected. The libraries load only when a PDF is made.
+ * browser, as vector as the browser's own print: boxes, borders and drawings
+ * become paths (pdfVector.ts) and text real text (pdfText.ts), so they stay
+ * sharp at any zoom and the text can be selected. What cannot be redrawn, such
+ * as photos, stays in a picture of the page, taken by the browser itself and
+ * placed under the rest. The libraries load only when a PDF is made.
  */
 export async function pagesToPdf(sheet: HTMLElement, fileName: string, onPage?: (done: number, total: number) => void): Promise<File> {
   const [{ domToJpeg }, { jsPDF }] = await Promise.all([import('modern-screenshot'), import('jspdf')])
@@ -35,25 +37,32 @@ async function drawPages(
   for (const [i, page] of pages.entries()) {
     onPage?.(i, pages.length)
     const text = await textLayer(page, PAGE_W, PAGE_H, 210, 297)
-    // The picture is taken without the text that is written over it.
-    text.hide()
-    let jpeg: string
-    try {
-      jpeg = await domToJpeg(page, {
-        width: PAGE_W,
-        height: PAGE_H,
-        // Twice the screen size: sharp on a phone and when printed, a few hundred KB a page.
-        scale: 2,
-        quality: 0.85,
-        backgroundColor: '#ffffff',
-        // The page's on-screen shadow and gap are not part of the paper.
-        style: { margin: '0', boxShadow: 'none' },
-      })
-    } finally {
-      text.restore()
+    const shapes = vectorLayer(page, PAGE_W, PAGE_H, 210, 297, text.kept)
+    // The picture is taken without the text and shapes drawn over it; a page with
+    // nothing else on it needs no picture at all.
+    let jpeg: string | null = null
+    if (shapes.needsPicture) {
+      text.hide()
+      shapes.hide()
+      try {
+        jpeg = await domToJpeg(page, {
+          width: PAGE_W,
+          height: PAGE_H,
+          // Twice the screen size: sharp on a phone and when printed, a few hundred KB a page.
+          scale: 2,
+          quality: 0.85,
+          backgroundColor: '#ffffff',
+          // The page's on-screen shadow and gap are not part of the paper.
+          style: { margin: '0', boxShadow: 'none' },
+        })
+      } finally {
+        shapes.restore()
+        text.restore()
+      }
     }
     if (i > 0) pdf.addPage()
-    pdf.addImage(jpeg, 'JPEG', 0, 0, 210, 297, undefined, 'FAST')
+    if (jpeg) pdf.addImage(jpeg, 'JPEG', 0, 0, 210, 297, undefined, 'FAST')
+    await shapes.draw(pdf)
     text.draw(pdf)
   }
   onPage?.(pages.length, pages.length)
