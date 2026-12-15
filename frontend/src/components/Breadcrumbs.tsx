@@ -58,7 +58,7 @@ function recordCrumbs(pathname: string, db: DbShape): Crumb[] {
   if (p) return [{ label: db.workers.find((w) => w.id === p!.workerId)?.name ?? 'Worker' }]
 
   p = m('/employees/:employeeId')
-  if (p && !['workers', 'attendance', 'work-reports', 'hierarchy'].includes(p.employeeId!)) {
+  if (p && !['workers', 'attendance', 'work-reports', 'structure'].includes(p.employeeId!)) {
     return [{ label: db.employees.find((e) => e.id === p!.employeeId)?.name ?? 'Employee' }]
   }
 

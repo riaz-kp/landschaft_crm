@@ -4,8 +4,8 @@ import { api } from '../../api/client'
 import { useDb } from '../../state/useDb'
 import { usePermissions } from '../../state/permissions'
 import { useSession } from '../../state/session'
-import { ROLES, hasPermission, titleOf } from '../../domain/roles'
-import { DEPARTMENTS, MODULES, type Department, type Employee, type ID, type RoleKey } from '../../domain/types'
+import { ROLES, titleOf } from '../../domain/roles'
+import { DEPARTMENTS, type Department, type Employee, type ID, type RoleKey } from '../../domain/types'
 import {
   NODE_H, NODE_W, ROOT_ID, chainOf, layoutOrg, managerIds, teamOf, type OrgNode,
 } from '../../domain/hierarchy'
@@ -18,17 +18,17 @@ const DEPT_COLOR: Record<Department, string> = {
   Management: '#7c3aed', Design: '#2563eb', Execution: '#2d6b46', AMC: '#a36243', Accounts: '#d97706', Marketing: '#78716c',
 }
 
+const COLLAPSED_KEY = 'hierarchy.collapsed'
 const ZOOMS = [0.4, 0.5, 0.6, 0.75, 0.9, 1, 1.15, 1.3]
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
-const COLLAPSED_KEY = 'hierarchy.collapsed'
 
 /**
- * Employees → Hierarchy. The reporting lines as a mind map, coloured by
- * department, with each login role, who holds it and what it opens below.
+ * Employees → Company Structure. The reporting lines as a mind map, coloured
+ * by department, with each login role and who holds it below.
  * Anyone who may edit employees can drag a card onto someone else to change
  * who that person reports to.
  */
-export function Hierarchy() {
+export function CompanyStructure() {
   const db = useDb()
   const navigate = useNavigate()
   const { can, canView } = usePermissions()
@@ -73,47 +73,49 @@ export function Hierarchy() {
 
   // ---------------------------------------------------------------- zoom and pan
 
+  // The chart opens fitted to the width of its box, so nothing needs scrolling.
+  // Zooming in past that turns the box into a window you can drag around in.
   const viewport = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLDivElement>(null)
-  const [scale, setScale] = useState(1)
-  const fitted = useRef(false)
-  const fit = (widthOnly = false) => {
+  const [boxWidth, setBoxWidth] = useState(0)
+  useEffect(() => {
     const el = viewport.current
     if (!el) return
-    const byWidth = (el.clientWidth - 8) / layout.width
-    const byHeight = (el.clientHeight - 8) / layout.height
-    setScale(clamp(widthOnly ? byWidth : Math.min(byWidth, byHeight), widthOnly ? 0.6 : 0.3, 1))
-  }
-  // On opening, the chart fills the width (zoomed out a little on a small screen).
-  useEffect(() => {
-    if (fitted.current || !layout.nodes.length) return
-    fitted.current = true
-    fit(true)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [layout.nodes.length])
-  const zoom = (dir: 1 | -1) => setScale((s) => {
-    const at = ZOOMS.findIndex((z) => z >= s - 0.001)
+    const measure = () => setBoxWidth(el.clientWidth)
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const fitScale = boxWidth ? Math.min(1, boxWidth / layout.width) : 1
+  const [zoomLevel, setZoomLevel] = useState<number | null>(null) // null: fitted
+  const scale = zoomLevel ?? fitScale
+  const zoomedIn = layout.width * scale > boxWidth + 1
+  const zoom = (dir: 1 | -1) => {
+    const at = ZOOMS.findIndex((z) => z >= scale - 0.001)
     const i = at < 0 ? ZOOMS.length - 1 : at
-    return ZOOMS[clamp(dir > 0 ? (ZOOMS[i] > s + 0.001 ? i : i + 1) : i - 1, 0, ZOOMS.length - 1)]
-  })
+    setZoomLevel(ZOOMS[clamp(dir > 0 ? (ZOOMS[i] > scale + 0.001 ? i : i + 1) : i - 1, 0, ZOOMS.length - 1)])
+  }
 
   // Ctrl / ⌘ + wheel (and a trackpad pinch) zooms the chart rather than the page.
+  const scaleRef = useRef(scale)
+  scaleRef.current = scale
   useEffect(() => {
     const el = viewport.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
       if (!e.ctrlKey && !e.metaKey) return
       e.preventDefault()
-      setScale((s) => clamp(s * (e.deltaY < 0 ? 1.08 : 1 / 1.08), 0.3, 1.3))
+      setZoomLevel(clamp(scaleRef.current * (e.deltaY < 0 ? 1.08 : 1 / 1.08), ZOOMS[0], ZOOMS[ZOOMS.length - 1]))
     }
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
   }, [])
 
-  // With a mouse, dragging the empty background pans; a finger already scrolls.
+  // Zoomed in, dragging the empty background with a mouse moves around; a finger already scrolls.
   const pan = useRef<{ x: number; y: number; left: number; top: number } | null>(null)
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (e.pointerType !== 'mouse' || e.button !== 0) return
+    if (!zoomedIn || e.pointerType !== 'mouse' || e.button !== 0) return
     if ((e.target as HTMLElement).closest('[data-node],button,a')) return
     const el = viewport.current!
     pan.current = { x: e.clientX, y: e.clientY, left: el.scrollLeft, top: el.scrollTop }
@@ -127,9 +129,9 @@ export function Hierarchy() {
   }
   const endPan = () => { pan.current = null }
 
-  // A search or role filter brings its first match into view.
+  // Zoomed in, a search or role filter brings its first match into view.
   useEffect(() => {
-    if (!filtering || !matched.length) return
+    if (!zoomedIn || !filtering || !matched.length) return
     const node = layout.nodes.find((n) => matchedIds.has(n.id))
     const el = viewport.current
     if (!node || !el) return
@@ -167,7 +169,7 @@ export function Hierarchy() {
       })
       const a = document.createElement('a')
       a.href = url
-      a.download = 'Landschaft hierarchy.png'
+      a.download = 'Landschaft company structure.png'
       a.click()
     } catch {
       window.alert('The picture could not be made. Try again, or take a screenshot instead.')
@@ -185,7 +187,7 @@ export function Hierarchy() {
   return (
     <div>
       <PageHeader
-        title="Hierarchy"
+        title="Company Structure"
         subtitle={<>
           Who reports to whom, by department, and what each role is for.
           {canView('Employees') && <> Open anyone for their profile{canMove && <> — or drag a card onto someone else to change who they report to</>}.</>}
@@ -211,17 +213,17 @@ export function Hierarchy() {
               </button>
               <span className="mx-1 hidden h-5 w-px bg-stone-200 sm:block" />
               <div className="flex items-center rounded-xl border border-stone-200 bg-white">
-                <button onClick={() => zoom(-1)} className="btn-icon" aria-label="Zoom out" disabled={scale <= ZOOMS[0]}>
+                <button onClick={() => zoom(-1)} className="btn-icon" aria-label="Zoom out" disabled={scale <= ZOOMS[0] + 0.001}>
                   <span className="text-lg leading-none">−</span>
                 </button>
-                <button onClick={() => setScale(1)} className="w-12 text-center text-xs font-semibold tabular-nums text-stone-600" title="Actual size">
+                <button onClick={() => setZoomLevel(1)} className="w-12 text-center text-xs font-semibold tabular-nums text-stone-600" title="Actual size">
                   {Math.round(scale * 100)}%
                 </button>
-                <button onClick={() => zoom(1)} className="btn-icon" aria-label="Zoom in" disabled={scale >= ZOOMS[ZOOMS.length - 1]}>
+                <button onClick={() => zoom(1)} className="btn-icon" aria-label="Zoom in" disabled={scale >= ZOOMS[ZOOMS.length - 1] - 0.001}>
                   <Icon name="plus" className="h-4 w-4" />
                 </button>
               </div>
-              <button onClick={() => fit()} className="btn-ghost px-2.5 py-1.5 text-[13px]">Fit</button>
+              <button onClick={() => setZoomLevel(null)} className="btn-ghost px-2.5 py-1.5 text-[13px]" disabled={zoomLevel === null}>Fit</button>
             </div>
           }
         >
@@ -269,70 +271,70 @@ export function Hierarchy() {
             onPointerMove={onPointerMove}
             onPointerUp={endPan}
             onPointerCancel={endPan}
-            className="relative h-[65vh] min-h-[380px] cursor-grab overflow-auto bg-canvas active:cursor-grabbing"
+            className={`relative bg-canvas ${zoomedIn ? 'max-h-[70vh] cursor-grab overflow-auto active:cursor-grabbing' : 'overflow-hidden'}`}
             style={{ backgroundImage: 'radial-gradient(#d6d3d1 1px, transparent 1px)', backgroundSize: '20px 20px' }}
           >
             {people.length === 0 ? (
               <p className="p-10 text-center text-sm text-stone-500">No employees yet.</p>
             ) : (
-              <div style={{ width: layout.width * scale, height: layout.height * scale }} className="relative">
-                <div
-                  ref={canvas}
-                  className="absolute left-0 top-0 origin-top-left"
-                  style={{ width: layout.width, height: layout.height, transform: `scale(${scale})` }}
-                >
-                  <svg width={layout.width} height={layout.height} className="pointer-events-none absolute inset-0" aria-hidden="true">
-                    {layout.nodes.filter((n) => !n.collapsed).flatMap((n) => n.children.map((c) => {
-                      const x1 = n.x + NODE_W
-                      const y1 = n.y + NODE_H / 2
-                      const x2 = c.x
-                      const y2 = c.y + NODE_H / 2
-                      const mx = (x1 + x2) / 2
-                      const lit = !filtering || matchedIds.has(c.id)
-                      return (
-                        <path
-                          key={`${n.id}-${c.id}`}
-                          d={`M${x1} ${y1} C${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`}
-                          fill="none"
-                          stroke={c.employee ? DEPT_COLOR[c.employee.department] : '#a8a29e'}
-                          strokeWidth={2}
-                          strokeLinecap="round"
-                          opacity={lit ? 0.6 : 0.15}
-                        />
-                      )
-                    }))}
-                  </svg>
+              <div className={`relative ${zoomedIn ? '' : 'mx-auto'}`} style={{ width: layout.width * scale, height: layout.height * scale }}>
+              <div
+                ref={canvas}
+                className="absolute left-0 top-0 origin-top-left"
+                style={{ width: layout.width, height: layout.height, transform: scale !== 1 ? `scale(${scale})` : undefined }}
+              >
+                <svg width={layout.width} height={layout.height} className="pointer-events-none absolute inset-0" aria-hidden="true">
+                  {layout.nodes.filter((n) => !n.collapsed).flatMap((n) => n.children.map((c) => {
+                    const x1 = n.x + NODE_W
+                    const y1 = n.y + NODE_H / 2
+                    const x2 = c.x
+                    const y2 = c.y + NODE_H / 2
+                    const mx = (x1 + x2) / 2
+                    const lit = !filtering || matchedIds.has(c.id)
+                    return (
+                      <path
+                        key={`${n.id}-${c.id}`}
+                        d={`M${x1} ${y1} C${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`}
+                        fill="none"
+                        stroke={c.employee ? DEPT_COLOR[c.employee.department] : '#a8a29e'}
+                        strokeWidth={2}
+                        strokeLinecap="round"
+                        opacity={lit ? 0.6 : 0.15}
+                      />
+                    )
+                  }))}
+                </svg>
 
-                  {layout.nodes.map((n) => (
-                    <NodeCard
-                      key={n.id}
-                      node={n}
-                      dim={filtering && !matchedIds.has(n.id)}
-                      lit={filtering && matchedIds.has(n.id)}
-                      draggable={canMove && n.id !== ROOT_ID}
-                      dropping={overId === n.id}
-                      faded={Boolean(dragId) && blocked.has(n.id)}
-                      openable={Boolean(n.employee) && canOpen(n.id)}
-                      onOpen={() => n.employee && canOpen(n.id) && navigate(`/employees/${n.id}`)}
-                      onToggle={() => toggle(n.id)}
-                      onDragStart={() => setDragId(n.id)}
-                      onDragEnd={() => { setDragId(null); setOverId(null) }}
-                      onDragOver={(e) => {
-                        if (!canDropOn(n)) return
-                        e.preventDefault()
-                        e.dataTransfer.dropEffect = 'move'
-                        if (overId !== n.id) setOverId(n.id)
-                      }}
-                      onDragLeave={() => overId === n.id && setOverId(null)}
-                      onDrop={(e) => {
-                        e.preventDefault()
-                        if (dragged && canDropOn(n)) setMoving({ person: dragged, to: n.employee })
-                        setDragId(null)
-                        setOverId(null)
-                      }}
-                    />
-                  ))}
-                </div>
+                {layout.nodes.map((n) => (
+                  <NodeCard
+                    key={n.id}
+                    node={n}
+                    dim={filtering && !matchedIds.has(n.id)}
+                    lit={filtering && matchedIds.has(n.id)}
+                    draggable={canMove && n.id !== ROOT_ID}
+                    dropping={overId === n.id}
+                    faded={Boolean(dragId) && blocked.has(n.id)}
+                    openable={Boolean(n.employee) && canOpen(n.id)}
+                    onOpen={() => n.employee && canOpen(n.id) && navigate(`/employees/${n.id}`)}
+                    onToggle={() => toggle(n.id)}
+                    onDragStart={() => setDragId(n.id)}
+                    onDragEnd={() => { setDragId(null); setOverId(null) }}
+                    onDragOver={(e) => {
+                      if (!canDropOn(n)) return
+                      e.preventDefault()
+                      e.dataTransfer.dropEffect = 'move'
+                      if (overId !== n.id) setOverId(n.id)
+                    }}
+                    onDragLeave={() => overId === n.id && setOverId(null)}
+                    onDrop={(e) => {
+                      e.preventDefault()
+                      if (dragged && canDropOn(n)) setMoving({ person: dragged, to: n.employee })
+                      setDragId(null)
+                      setOverId(null)
+                    }}
+                  />
+                ))}
+              </div>
               </div>
             )}
           </div>
@@ -346,7 +348,7 @@ export function Hierarchy() {
                 </span>
               ))}
             </div>
-            <span className="hidden sm:inline">Drag the background to move around · Ctrl / ⌘ + scroll to zoom</span>
+            <span className="hidden sm:inline">Ctrl / ⌘ + scroll to zoom{zoomedIn && ' · Drag the background to move around'}</span>
           </div>
 
           {layout.unassigned.length > 0 && (
@@ -508,13 +510,12 @@ function NodeCard({
 function RolesSection({
   people, activeRole, onShow, canOpen,
 }: { people: Employee[]; activeRole: RoleKey | 'all'; onShow: (role: RoleKey) => void; canOpen: (id: ID) => boolean }) {
-  const { settings } = useDb()
   const { can } = usePermissions()
 
   return (
     <Section
       title="Roles"
-      description="Each login role, who holds it and what it opens. A person's title can differ from their role — the role decides their access."
+      description="Each login role and who holds it. A person's title can differ from their role — the role decides their access."
       className="mt-6"
       actions={can('Settings', 'view') && (
         <Link to="/settings" className="text-sm font-semibold text-brand-700">Change permissions</Link>
@@ -524,9 +525,6 @@ function RolesSection({
         {(Object.keys(ROLES) as RoleKey[]).map((key) => {
           const role = ROLES[key]
           const holders = people.filter((e) => e.role === key)
-          const opens = MODULES.filter((m) => hasPermission(settings.permissions, key, m, 'view'))
-          const manages = (m: (typeof MODULES)[number]) =>
-            hasPermission(settings.permissions, key, m, 'create') || hasPermission(settings.permissions, key, m, 'edit')
           const active = activeRole === key
           return (
             <div
@@ -558,31 +556,6 @@ function RolesSection({
                 })}
               </div>
 
-              <div className="mt-4 border-t border-stone-100 pt-3">
-                <p className="label mb-2">Opens</p>
-                {key === 'super_admin' ? (
-                  <p className="text-sm text-stone-600">Everything, always — the access cannot be changed.</p>
-                ) : key === 'foreman' ? (
-                  <p className="text-sm text-stone-600">The field app only: their sites, crew attendance and daily work reports.</p>
-                ) : opens.length === 0 ? (
-                  <p className="text-sm text-stone-400">Nothing yet.</p>
-                ) : (
-                  <div className="flex flex-wrap gap-1">
-                    {opens.map((m) => (
-                      <span
-                        key={m}
-                        className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${
-                          manages(m) ? 'bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-600/20' : 'bg-stone-100 text-stone-600'
-                        }`}
-                        title={manages(m) ? 'Can add and edit' : 'View only'}
-                      >
-                        {m}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
               {key !== 'super_admin' && holders.length > 0 && (
                 <button
                   onClick={() => onShow(key)}
@@ -595,16 +568,6 @@ function RolesSection({
           )
         })}
       </div>
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-stone-100 px-5 py-3 text-xs text-stone-500">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="rounded-md bg-brand-50 px-1.5 py-0.5 font-medium text-brand-800 ring-1 ring-inset ring-brand-600/20">Module</span>
-          can add and edit
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="rounded-md bg-stone-100 px-1.5 py-0.5 font-medium text-stone-600">Module</span>
-          view only
-        </span>
-      </p>
     </Section>
   )
 }

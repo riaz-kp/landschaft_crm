@@ -1168,7 +1168,7 @@ export interface WorkHours {
  */
 export const MODULES = [
   'Dashboard', 'Consultations', 'Site Visits', 'CRM', 'Projects', 'Tasks', 'Design', 'Execution', 'Daily Reports', 'AMC',
-  'Accounts', 'Materials', 'Employees', 'Hierarchy', 'Attendance', 'Gallery', 'Documents', 'Calendar', 'Reports', 'Settings', 'History',
+  'Accounts', 'Materials', 'Employees', 'Company Structure', 'Attendance', 'Gallery', 'Documents', 'Calendar', 'Reports', 'Settings', 'History',
 ] as const
 export type ModuleKey = (typeof MODULES)[number]
 

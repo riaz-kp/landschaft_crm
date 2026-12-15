@@ -2,14 +2,14 @@ import { ROLES } from './roles'
 import type { Employee, ID } from './types'
 
 /**
- * The reporting tree behind Employees → Hierarchy, laid out left to right as a
+ * The reporting tree behind Employees → Company Structure, laid out left to right as a
  * mind map: the CEO on the left, each reporting line branching to the right.
  */
 
 /** Card size and spacing on the chart, in CSS pixels at 100% zoom. */
-export const NODE_W = 240
+export const NODE_W = 220
 export const NODE_H = 76
-const COL_GAP = 72
+const COL_GAP = 44
 const ROW_GAP = 14
 const PAD = 24
 
