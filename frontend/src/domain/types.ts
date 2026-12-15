@@ -140,6 +140,10 @@ export interface Lead {
   notes?: string
   /** Set when the lead converts, linking the two records. */
   clientId?: ID
+  /** The day the scope proposal went to the client; cleared if it is marked not sent. */
+  scopeSent?: string
+  /** The day the quotation went to the client; cleared if it is marked not sent. */
+  quotationSent?: string
 }
 
 export interface Client {

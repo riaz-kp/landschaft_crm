@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { useDb } from '../../state/useDb'
 import { useSort } from '../../components/SortControl'
 import { computeProgress } from '../../domain/progress'
-import { formatDate, today } from '../../domain/format'
+import { daysBetween, formatDate, today } from '../../domain/format'
 import { MEP_LABELS, MEP_SERVICES, type Project } from '../../domain/types'
 import {
   PageHeader, Section, StatusBadge, SiteName, EmptyState, Badge, ProgressBar,
@@ -51,17 +51,24 @@ export function ExecutionProjects() {
               (i) => i.projectId === project.id && i.status === 'Open',
             )
 
+            // Only the phases this project was sold with; the free maintenance month is not a site phase.
+            const phases = (progress.execution?.phases ?? []).filter((phase) => phase.counted)
+            const overall = progress.execution?.overall ?? 0
+            const mepServices = MEP_SERVICES.filter((s) => project.execution.mep.services[s]).map((s) => MEP_LABELS[s])
+            const daysLeft = daysBetween(today(), project.expectedCompletion)
+            const last = lastReport(project)
+
             return (
-              <article key={project.id} className="card-pad">
-                <header className="flex items-start justify-between gap-3">
+              <article key={project.id} className="card flex flex-col overflow-hidden">
+                <header className="flex items-start justify-between gap-3 px-5 pt-5">
                   <div className="min-w-0">
                     <Link
                       to={`/projects/${project.id}`}
-                      className="text-base font-semibold text-stone-900 hover:text-brand-700"
+                      className="block truncate text-base font-semibold text-stone-900 hover:text-brand-700"
                     >
                       {project.name}
                     </Link>
-                    <p className="mt-0.5 text-sm text-stone-500">
+                    <p className="mt-0.5 truncate text-sm text-stone-500">
                       <SiteName name={project.siteLocation} /> · {project.code}
                     </p>
                   </div>
@@ -71,38 +78,57 @@ export function ExecutionProjects() {
                   </div>
                 </header>
 
-                <div className="mt-4 space-y-2">
-                  {progress.execution?.phases.map((phase) => (
-                    <div key={phase.key} className="flex items-center gap-3">
-                      <span className={`w-24 shrink-0 text-xs ${phase.counted ? 'text-stone-600' : 'text-stone-400'}`}>
-                        {phase.label}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <ProgressBar value={phase.progress} size="sm" tone={phase.counted ? 'green' : 'stone'} />
-                      </div>
-                      <span className="w-9 shrink-0 text-right text-xs font-semibold tabular-nums text-stone-600">
-                        {phase.progress}%
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                {project.execution.mep.enabled && (
-                  <div className="mt-3 flex flex-wrap gap-1">
-                    {MEP_SERVICES.filter((s) => project.execution.mep.services[s]).map((s) => (
-                      <Badge key={s} tone="blue">{MEP_LABELS[s]}</Badge>
-                    ))}
-                  </div>
-                )}
-
-                <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-stone-100 pt-4 text-sm">
+                <div className="mt-4 flex items-end justify-between gap-3 px-5">
                   <div>
+                    <p className="label">Overall</p>
+                    <p className="font-display text-2xl font-bold tabular-nums text-stone-900">{overall}%</p>
+                  </div>
+                  {/* One phase needs no rows of its own: its name sits by the total. */}
+                  {phases.length === 1 && (
+                    <div className="text-right">
+                      <Badge tone="stone">{phases[0].label}</Badge>
+                      {phases[0].key === 'mep' && mepServices.length > 0 && <p className="mt-1 text-xs text-stone-500">{mepServices.join(', ')}</p>}
+                    </div>
+                  )}
+                </div>
+                <div className="mt-2 px-5"><ProgressBar value={overall} /></div>
+
+                {phases.length > 1 && (
+                  <ul className="mt-4 space-y-2.5 px-5">
+                    {phases.map((phase) => (
+                      <li key={phase.key}>
+                        <div className="mb-1 flex items-baseline justify-between gap-3 text-xs">
+                          <span className="min-w-0 truncate text-stone-600">
+                            <span className="font-medium text-stone-700">{phase.label}</span>
+                            {phase.key === 'mep' && mepServices.length > 0 && <span className="text-stone-400"> · {mepServices.join(', ')}</span>}
+                          </span>
+                          <span className="shrink-0 font-semibold tabular-nums text-stone-600">{phase.progress}%</span>
+                        </div>
+                        <ProgressBar value={phase.progress} size="sm" />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {phases.length === 0 && (
+                  <p className="mt-4 px-5 text-sm text-amber-700">
+                    No execution phase chosen. <Link to={`/projects/${project.id}`} className="font-semibold underline">Open the project</Link> to set its scope.
+                  </p>
+                )}
+                {/* Keeps the footer at the bottom when cards in a row differ in height. */}
+                <div className="mt-5" />
+                <dl className="mt-auto grid grid-cols-2 gap-x-4 gap-y-3 border-t border-stone-100 bg-stone-50/60 px-5 py-4 text-sm">
+                  <div className="min-w-0">
                     <dt className="label">Foreman</dt>
-                    <dd className="mt-0.5 text-stone-700">{foremen.join(', ') || <Link to={`/projects/${project.id}`} className="font-semibold text-amber-700 hover:text-amber-800">None yet — assign</Link>}</dd>
+                    <dd className="mt-0.5 truncate text-stone-700">{foremen.join(', ') || <Link to={`/projects/${project.id}`} className="font-semibold text-amber-700 hover:text-amber-800">Assign</Link>}</dd>
                   </div>
                   <div>
                     <dt className="label">Due</dt>
-                    <dd className="mt-0.5 tabular-nums text-stone-700">{formatDate(project.expectedCompletion)}</dd>
+                    <dd className="mt-0.5 tabular-nums text-stone-700">
+                      {formatDate(project.expectedCompletion)}
+                      <span className={`block text-xs ${daysLeft < 0 ? 'font-semibold text-red-600' : 'text-stone-400'}`}>
+                        {daysLeft < 0 ? `${-daysLeft} days late` : daysLeft === 0 ? 'Today' : `in ${daysLeft} days`}
+                      </span>
+                    </dd>
                   </div>
                   <div>
                     <dt className="label">Today's Report</dt>
@@ -110,6 +136,7 @@ export function ExecutionProjects() {
                       {todaysReport
                         ? <StatusBadge status={todaysReport.status} />
                         : <span className="text-stone-400">Not filed</span>}
+                      {last && !todaysReport && <span className="block text-xs text-stone-400">Last {formatDate(last)}</span>}
                     </dd>
                   </div>
                   <div>

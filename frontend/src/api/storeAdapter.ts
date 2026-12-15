@@ -63,6 +63,24 @@ function notify(db: DbShape, input: { to: Employee[]; by: ID; title: string; not
   })
 }
 
+/**
+ * A lead reaching Scope or Quotation is work for a wing: the scope proposal for
+ * the design director and design PMs, the quotation for the execution head and
+ * execution PMs. Whoever moved it is not told about their own move.
+ */
+function notifyLeadStage(db: DbShape, lead: Lead, by?: ID) {
+  const wing = lead.status === 'Scope' ? ['design_director', 'design_pm']
+    : lead.status === 'Quotation' ? ['execution_head', 'execution_pm'] : null
+  if (!wing) return
+  const to = db.employees.filter((e) => wing.includes(e.role) && e.id !== by)
+  const what = lead.status === 'Scope' ? 'a scope proposal' : 'a quotation'
+  notify(db, {
+    to, by: by ?? lead.ownerId, link: `/crm/leads?open=${lead.id}`,
+    title: `Lead ${lead.name} needs ${what}`,
+    notes: `Moved to ${lead.status}${lead.location ? ` · ${lead.location}` : ''}${by ? ` by ${nameOf(db, by)}` : ''}`,
+  })
+}
+
 /** Tells someone a task is now theirs — unless they gave it to themselves, or it is already done. */
 function notifyTask(db: DbShape, task: Task, by: ID, handedOver: boolean, reason?: string) {
   const person = db.employees.find((e) => e.id === task.assigneeId)
@@ -629,6 +647,7 @@ export const adapter: Api = {
       const lead: Lead = { ...input, name: capitalizeName(input.name), id: nextId('l'), createdAt: today() }
       store.update((db) => {
         db.leads.unshift(lead)
+        notifyLeadStage(db, lead)
       })
       return lead
     },
@@ -657,7 +676,23 @@ export const adapter: Api = {
       store.update((db) => {
         if (status === 'Won') return winLead(db, leadId, by)
         const lead = db.leads.find((l) => l.id === leadId)
-        if (lead) lead.status = status
+        if (!lead || lead.status === status) return
+        lead.status = status
+        notifyLeadStage(db, lead, by)
+      })
+    },
+
+    setSent(leadId, kind, sent, by) {
+      store.update((db) => {
+        const lead = db.leads.find((l) => l.id === leadId)
+        if (!lead) return
+        const field = kind === 'Scope' ? 'scopeSent' : 'quotationSent'
+        if (sent) lead[field] = today()
+        else delete lead[field]
+        db.comments.push({
+          id: nextId('cm'), subject: 'lead', subjectId: leadId, phase: lead.status, authorId: by, at: `${today()}T${nowTime()}`,
+          text: `${kind} marked ${sent ? 'sent to the client' : 'not sent'}.`,
+        })
       })
     },
 
@@ -1203,8 +1238,15 @@ export const adapter: Api = {
         // On a lead's enquiry, the client accepting the scope or quotation wins the lead.
         if (project.leadId && project.enquiry) {
           const lead = db.leads.find((l) => l.id === project.leadId)
-          if (patch.status === 'Sent' && quote.kind === 'Scope') advanceLead(lead, 'Scope')
-          if (patch.status === 'Sent' && quote.kind === 'Quotation') advanceLead(lead, 'Quotation')
+          // A document going out marks the lead's scope or quotation as sent, too.
+          if (patch.status === 'Sent' && quote.kind === 'Scope') {
+            advanceLead(lead, 'Scope')
+            if (lead && !lead.scopeSent) lead.scopeSent = today()
+          }
+          if (patch.status === 'Sent' && quote.kind === 'Quotation') {
+            advanceLead(lead, 'Quotation')
+            if (lead && !lead.quotationSent) lead.quotationSent = today()
+          }
           if (patch.status === 'Accepted' && quote.kind !== 'BOQ') winLead(db, project.leadId, by)
         }
       })

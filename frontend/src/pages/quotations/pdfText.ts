@@ -38,6 +38,8 @@ export type TextLayer = {
   hide(): void
   /** Puts the page back as it was. */
   restore(): void
+  /** Elements whose text stays in the picture (generated, clipped or in a font the PDF lacks). */
+  kept: Element[]
 }
 
 const fontFiles = new Map<string, Promise<string | null>>()
@@ -239,6 +241,7 @@ export async function textLayer(page: HTMLElement, pageW: number, pageH: number,
   }
 
   return {
+    kept: [...keep],
     hide() {
       for (const el of drawn) set(el, 'transparent')
       // Text that stays in the picture must not inherit the transparency.
