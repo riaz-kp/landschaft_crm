@@ -39,6 +39,7 @@ const PaymentRequests = lazy(() => import('./pages/accounts/PaymentRequests').th
 const Payments = lazy(() => import('./pages/accounts/Payments').then((m) => ({ default: m.Payments })))
 const Employees = lazy(() => import('./pages/employees/Employees').then((m) => ({ default: m.Employees })))
 const EmployeeDetail = lazy(() => import('./pages/employees/EmployeeDetail').then((m) => ({ default: m.EmployeeDetail })))
+const Hierarchy = lazy(() => import('./pages/employees/Hierarchy').then((m) => ({ default: m.Hierarchy })))
 const ExecutionWorkers = lazy(() => import('./pages/employees/ExecutionWorkers').then((m) => ({ default: m.ExecutionWorkers })))
 const WorkerDetail = lazy(() => import('./pages/employees/WorkerDetail').then((m) => ({ default: m.WorkerDetail })))
 const Gallery = lazy(() => import('./pages/gallery/Gallery').then((m) => ({ default: m.Gallery })))
@@ -172,6 +173,7 @@ export function App() {
           <Route path="/accounts/payments" element={<Payments />} />
 
           <Route path="/employees" element={<Employees />} />
+          <Route path="/employees/hierarchy" element={<Hierarchy />} />
           <Route path="/employees/workers" element={<ExecutionWorkers />} />
           <Route path="/employees/workers/:workerId" element={<WorkerDetail />} />
           <Route path="/employees/attendance" element={<Attendance />} />

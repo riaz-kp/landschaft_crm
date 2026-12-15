@@ -198,6 +198,8 @@ export const NAV: NavSection[] = [
     icon: 'id',
     children: [
       { label: 'Employees', path: '/employees' },
+      // The org chart and the roles: open to every office role, as a company directory.
+      { label: 'Hierarchy', path: '/employees/hierarchy', module: 'Hierarchy' },
       { label: 'Execution Workers', path: '/employees/workers' },
       { label: 'Attendance', path: '/employees/attendance', module: 'Attendance' },
       { label: 'Work Reports', path: '/employees/work-reports' },
@@ -259,39 +261,39 @@ const DEFAULTS: Record<Exclude<RoleKey, 'super_admin' | 'ceo' | 'foreman'>, {
   view: ModuleKey[]; manage: ModuleKey[]; remove: ModuleKey[]
 }> = {
   design_director: {
-    view: ['Dashboard', 'Consultations', 'Site Visits', 'CRM', 'Projects', 'Tasks', 'Design', 'Materials', 'Gallery', 'Documents', 'Calendar', 'Reports'],
+    view: ['Dashboard', 'Consultations', 'Site Visits', 'CRM', 'Projects', 'Tasks', 'Design', 'Materials', 'Gallery', 'Documents', 'Calendar', 'Reports', 'Hierarchy'],
     manage: ['Consultations', 'Site Visits', 'CRM', 'Projects', 'Tasks', 'Design', 'Materials', 'Documents'],
     remove: ['Site Visits', 'Tasks', 'Design', 'Materials', 'Documents'],
   },
   design_pm: {
-    view: ['Dashboard', 'Consultations', 'Site Visits', 'Projects', 'Tasks', 'Design', 'Materials', 'Gallery', 'Documents', 'Calendar'],
+    view: ['Dashboard', 'Consultations', 'Site Visits', 'Projects', 'Tasks', 'Design', 'Materials', 'Gallery', 'Documents', 'Calendar', 'Hierarchy'],
     manage: ['Consultations', 'Site Visits', 'Tasks', 'Design', 'Materials', 'Documents'],
     remove: ['Tasks'],
   },
   design_member: {
-    view: ['Dashboard', 'Consultations', 'Site Visits', 'Projects', 'Tasks', 'Design', 'Materials', 'Documents'],
+    view: ['Dashboard', 'Consultations', 'Site Visits', 'Projects', 'Tasks', 'Design', 'Materials', 'Documents', 'Hierarchy'],
     manage: ['Consultations', 'Tasks', 'Documents'],
     remove: [],
   },
   execution_head: {
-    view: ['Dashboard', 'Consultations', 'Site Visits', 'Projects', 'Tasks', 'Execution', 'Daily Reports', 'AMC', 'Materials', 'Employees', 'Attendance', 'Gallery', 'Documents', 'Calendar', 'Reports'],
+    view: ['Dashboard', 'Consultations', 'Site Visits', 'Projects', 'Tasks', 'Execution', 'Daily Reports', 'AMC', 'Materials', 'Employees', 'Attendance', 'Gallery', 'Documents', 'Calendar', 'Reports', 'Hierarchy'],
     manage: ['Consultations', 'Site Visits', 'Projects', 'Tasks', 'Execution', 'Daily Reports', 'AMC', 'Materials', 'Employees', 'Attendance', 'Documents'],
     remove: ['Site Visits', 'Tasks', 'Execution', 'Daily Reports', 'AMC', 'Materials', 'Employees', 'Attendance'],
   },
   execution_pm: {
     // Attendance is part of the execution PM's remit, so they may mark and correct it.
-    view: ['Dashboard', 'Consultations', 'Site Visits', 'Projects', 'Tasks', 'Execution', 'Daily Reports', 'AMC', 'Materials', 'Employees', 'Attendance', 'Gallery', 'Documents', 'Calendar'],
+    view: ['Dashboard', 'Consultations', 'Site Visits', 'Projects', 'Tasks', 'Execution', 'Daily Reports', 'AMC', 'Materials', 'Employees', 'Attendance', 'Gallery', 'Documents', 'Calendar', 'Hierarchy'],
     manage: ['Consultations', 'Site Visits', 'Tasks', 'Execution', 'Daily Reports', 'AMC', 'Materials', 'Attendance', 'Documents'],
     remove: ['Tasks'],
   },
   accounts: {
     // Accounts read attendance for payroll but do not mark it.
-    view: ['Dashboard', 'Consultations', 'Site Visits', 'CRM', 'Projects', 'Accounts', 'Materials', 'Attendance', 'Documents', 'Reports'],
+    view: ['Dashboard', 'Consultations', 'Site Visits', 'CRM', 'Projects', 'Accounts', 'Materials', 'Attendance', 'Documents', 'Reports', 'Hierarchy'],
     manage: ['Consultations', 'CRM', 'Accounts', 'Materials', 'Documents'],
     remove: ['Accounts', 'Materials'],
   },
   marketing: {
-    view: ['Dashboard', 'Consultations', 'Site Visits', 'CRM', 'Calendar'],
+    view: ['Dashboard', 'Consultations', 'Site Visits', 'CRM', 'Calendar', 'Hierarchy'],
     manage: ['Consultations', 'Site Visits', 'CRM'],
     remove: ['Site Visits', 'CRM'],
   },

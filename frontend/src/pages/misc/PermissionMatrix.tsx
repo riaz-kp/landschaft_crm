@@ -12,12 +12,12 @@ import { Icon } from '../../components/Icon'
 const ACTION_LABEL: Record<PermissionAction, string> = { view: 'View', create: 'Create', edit: 'Edit', delete: 'Delete' }
 
 /** What each action means for modules that have nothing to create or delete. */
-const VIEW_ONLY: ModuleKey[] = ['Dashboard', 'Reports', 'History']
+const VIEW_ONLY: ModuleKey[] = ['Dashboard', 'Reports', 'History', 'Hierarchy']
 
 const EDITABLE_ROLES = (Object.keys(ROLES) as RoleKey[]).filter((r) => !LOCKED_ROLES.includes(r))
 
 /** Icons for modules that are tabs rather than sidebar sections. */
-const TAB_ICONS: Partial<Record<ModuleKey, string>> = { 'Site Visits': 'pin', Attendance: 'checks' }
+const TAB_ICONS: Partial<Record<ModuleKey, string>> = { 'Site Visits': 'pin', Attendance: 'checks', Hierarchy: 'users' }
 
 /**
  * Settings → Roles & Permissions. Pick a role, then tick what it may do in
