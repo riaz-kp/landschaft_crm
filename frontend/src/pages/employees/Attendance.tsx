@@ -104,8 +104,8 @@ export function Attendance() {
         title="Attendance"
         subtitle="Daily register for employees and execution workers — status, time in and out, and overtime. Workers fill in automatically from the foremen's daily reports."
         actions={
-          <button onClick={() => setWeekly(true)} className="btn-secondary" title="Download a week of attendance as an Excel workbook">
-            <Icon name="upload" className="h-4 w-4 rotate-180" /> {canSeePay ? 'Weekly attendance & payout' : 'Weekly report'}
+          <button onClick={() => setWeekly(true)} className="btn-secondary" title="Attendance, work reports and payout for a week (Saturday to Friday), a month or any dates">
+            <Icon name="upload" className="h-4 w-4 rotate-180" /> {canSeePay ? 'Attendance & payout report' : 'Attendance report'}
           </button>
         }
       />

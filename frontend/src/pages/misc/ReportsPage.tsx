@@ -390,8 +390,8 @@ export function ReportsPage() {
               <button onClick={() => setWeekly('attendance')} className="flex items-start gap-3 rounded-xl border border-stone-200 p-4 text-left transition hover:border-brand-300 hover:bg-brand-50/40">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700"><Icon name="wallet" className="h-4 w-4" /></span>
                 <span>
-                  <span className="block font-semibold text-stone-900">{can('Accounts', 'view') || can('Employees', 'edit') ? 'Weekly attendance & payout' : 'Weekly attendance'}</span>
-                  <span className="mt-0.5 block text-sm text-stone-500">Each person's week day by day, hours and overtime{can('Accounts', 'view') || can('Employees', 'edit') ? ', what it earned, what was paid, and the net payable' : ''}.</span>
+                  <span className="block font-semibold text-stone-900">{can('Accounts', 'view') || can('Employees', 'edit') ? 'Attendance & payout' : 'Attendance'}</span>
+                  <span className="mt-0.5 block text-sm text-stone-500">By week (Saturday to Friday), month or any dates: each person's days, hours and overtime, foremen included, and every daily work report{can('Accounts', 'view') || can('Employees', 'edit') ? ' with its amount and the totals — what was earned, paid, and the net payable' : ''}.</span>
                 </span>
               </button>
             )}
