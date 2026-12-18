@@ -24,7 +24,7 @@ export interface ResolvedDay {
   projectIds: ID[]
 }
 
-/** worker id → date → the reports that list them as present. */
+/** person id → date → the reports that show them working: listed as present, or the foreman who filed it. */
 export type WorkerReportIndex = Map<ID, Map<string, DailyWorkReport[]>>
 
 export function indexWorkerReports(reports: DailyWorkReport[]): WorkerReportIndex {
@@ -32,10 +32,12 @@ export function indexWorkerReports(reports: DailyWorkReport[]): WorkerReportInde
   for (const report of reports) {
     // A draft is still being filled in on site; it only counts once submitted.
     if (report.status === 'Draft') continue
-    for (const entry of report.attendance) {
-      if (!entry.present) continue
-      let days = index.get(entry.workerId)
-      if (!days) index.set(entry.workerId, (days = new Map()))
+    // The foreman who filed the report was on site that day, even when they did not set their own times.
+    const ids = new Set([report.foremanId, ...report.attendance.filter((e) => e.present).map((e) => e.workerId)])
+    for (const id of ids) {
+      if (!id) continue
+      let days = index.get(id)
+      if (!days) index.set(id, (days = new Map()))
       days.set(report.date, [...(days.get(report.date) ?? []), report])
     }
   }
