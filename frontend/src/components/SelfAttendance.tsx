@@ -2,7 +2,8 @@ import { api } from '../api/client'
 import { useDb } from '../state/useDb'
 import { useSession } from '../state/session'
 import { nowTime } from '../data/store'
-import { formatDuration, formatTime, minutesBetween, today } from '../domain/format'
+import { formatCurrency, formatDuration, formatTime, minutesBetween, today } from '../domain/format'
+import { entryOvertime, formatOt, overtimePay, overtimeRule } from '../domain/overtime'
 import { Icon } from './Icon'
 import { TimeInput } from './TimeInput'
 
@@ -86,6 +87,8 @@ function ManualTimesCard({ className }: { className: string }) {
 
   const checkIn = working ? entry?.checkIn ?? '' : ''
   const checkOut = working ? entry?.checkOut ?? '' : ''
+  const overtime = overtimeRule(db)
+  const ot = entry ? entryOvertime(entry, overtime) : 0
   const backwards = Boolean(checkIn && checkOut && checkOut <= checkIn)
 
   let note: React.ReactNode
@@ -106,6 +109,12 @@ function ManualTimesCard({ className }: { className: string }) {
           <p className="text-sm text-stone-600">{note}</p>
         </div>
       </div>
+      {ot > 0 && !backwards && (
+        <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900">
+          <span><strong className="font-semibold">{formatOt(ot)} overtime</strong> <span className="text-sky-700">· outside {formatTime(overtime.start)} – {formatTime(overtime.end)}</span></span>
+          <strong className="shrink-0 whitespace-nowrap tabular-nums">+{formatCurrency(overtimePay(ot, overtime))}</strong>
+        </p>
+      )}
       {!(byOffice && !working) && (
         <div className="mt-3 grid grid-cols-2 gap-3">
           <label className="block">

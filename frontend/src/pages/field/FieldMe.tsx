@@ -6,6 +6,7 @@ import { useSession } from '../../state/session'
 import { titleOf } from '../../domain/roles'
 import { formatCurrency, formatDate, formatDateLong, today, whatsappUrl } from '../../domain/format'
 import { PAY_TONE } from '../../domain/pay'
+import { formatOt, overtimeRule, overtimeRuleText } from '../../domain/overtime'
 import { BLOOD_GROUPS } from '../../domain/types'
 import { Avatar, Badge, Field, SiteName } from '../../components/ui'
 import { Icon } from '../../components/Icon'
@@ -82,12 +83,13 @@ export function FieldPay() {
   const records = db.payRecords
     .filter((r) => r.kind === 'employee' && r.personId === user.id)
     .sort((a, b) => b.date.localeCompare(a.date))
+  const overtime = overtimeRule(db)
   const lastSalary = records.find((r) => r.type === 'Salary')
 
   return (
     <div>
       <h1 className="text-xl font-bold text-stone-900">My Pay</h1>
-      <p className="mt-1 text-sm text-stone-500">Salary, advances and TA: earned from your km on the daily reports, and paid to you.</p>
+      <p className="mt-1 text-sm text-stone-500">Salary, overtime, advances and TA: earned from your times and km, and paid to you.</p>
 
       <div className="mt-4 flex items-center justify-between rounded-2xl border border-stone-200 bg-white p-1.5 shadow-card">
         <button onClick={() => setMonth(shiftMonth(month, -1))} className="btn-icon h-10 w-10" aria-label="Previous month"><Icon name="chevron" className="h-4 w-4 rotate-180" /></button>
@@ -99,6 +101,9 @@ export function FieldPay() {
         <p className="text-xs font-semibold uppercase tracking-wider text-brand-200">{month === today().slice(0, 7) ? 'Earned so far' : 'Earned'}</p>
         <p className="mt-1 font-display text-4xl font-bold tabular-nums">{formatCurrency(s.earned)}</p>
         <p className="mt-1 text-xs text-brand-200">{s.basis}</p>
+        {s.otEarned > 0 && (
+          <p className="mt-1 text-xs text-brand-100">+ {formatCurrency(s.otEarned)} overtime · {formatOt(s.otHours)} × {formatCurrency(overtime.ratePerHour)} an hour</p>
+        )}
         {s.taEarned > 0 && (
           <p className="mt-1 text-xs text-brand-100">+ {formatCurrency(s.taEarned)} TA · {s.taBasis}</p>
         )}
@@ -128,6 +133,13 @@ export function FieldPay() {
           <p className="mt-0.5 text-lg font-bold tabular-nums text-stone-900">
             {s.taEarned ? <>{formatCurrency(s.taEarned)} <span className="text-sm font-normal text-stone-400">· {formatCurrency(s.ta)}</span></> : formatCurrency(s.ta + s.bonus)}
           </p>
+        </div>
+        <div className="col-span-2 rounded-2xl border border-stone-200 bg-white p-3 shadow-card">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-stone-400">Overtime</p>
+          <p className="mt-0.5 text-lg font-bold tabular-nums text-stone-900">
+            {formatOt(s.otHours)} <span className="text-sm font-normal text-stone-400">· {formatCurrency(s.otEarned)}</span>
+          </p>
+          <p className="mt-0.5 text-xs text-stone-500">{overtimeRuleText(overtime)}, worked out from your times.</p>
         </div>
       </div>
       {lastSalary && (

@@ -434,7 +434,7 @@ const recentReports: DailyWorkReport[] = [
   {
     id: 'r1', projectId: 'p4', siteLocation: 'എടവ', date: today(), foremanId: 'e11',
     attendance: present(['w1'], ['w1', 'w6', 'w8', 'w11']),
-    startTime: '10:00', endTime: '15:40', otHours: 0,
+    startTime: '10:00', endTime: '15:40',
     workDone: ['Soil preparation completed', '25 plants planted', 'Lawn area levelled'],
     issues: ['Nothing'],
     nextDayPlan: ['Continue planting in the rear garden', 'Begin drip line layout'],
@@ -448,7 +448,7 @@ const recentReports: DailyWorkReport[] = [
   {
     id: 'r2', projectId: 'p5', siteLocation: 'Kozhikode', date: today(), foremanId: 'e12',
     attendance: present(['w2', 'w4', 'w5', 'w8', 'w11', 'w13'], ['w2', 'w4', 'w5', 'w8', 'w11', 'w13'], '09:00', '17:00'),
-    startTime: '09:00', endTime: '17:00', otHours: 1,
+    startTime: '09:00', endTime: '17:00',
     workDone: ['Walkway kerb casting — 40 running metres', 'Paver base compaction at block B'],
     issues: ['Nothing'],
     nextDayPlan: ['Continue kerb casting', 'Paver laying at block B'],
@@ -465,7 +465,7 @@ const recentReports: DailyWorkReport[] = [
     // Still a draft: the morning photo is in, the evening one is still to come.
     id: 'r3', projectId: 'p8', siteLocation: 'Kochi', date: today(), foremanId: 'e13',
     attendance: present(['w3', 'w6', 'w14'], ['w3', 'w6', 'w14', 'w20'], '09:30', '16:30'),
-    startTime: '09:30', endTime: '16:30', otHours: 0,
+    startTime: '09:30', endTime: '16:30',
     workDone: ['Lawn work — levelling and grading at the front lawn'],
     issues: [],
     nextDayPlan: ['Lay lawn turf if the material arrives'],
@@ -478,7 +478,7 @@ const recentReports: DailyWorkReport[] = [
   {
     id: 'r4', projectId: 'p4', siteLocation: 'എടവ', date: addDays(today(), -1), foremanId: 'e11',
     attendance: present(['w1', 'w6', 'w8'], ['w1', 'w6', 'w8', 'w11']),
-    startTime: '10:00', endTime: '16:00', otHours: 0,
+    startTime: '10:00', endTime: '16:00',
     workDone: ['Marked out planting beds', 'Removed construction debris'],
     issues: ['Water connection at the site was cut off for two hours'],
     nextDayPlan: ['Soil preparation', 'Start planting'],
@@ -493,7 +493,7 @@ const recentReports: DailyWorkReport[] = [
   {
     id: 'r5', projectId: 'p3', siteLocation: 'Kovalam', date: addDays(today(), -1), foremanId: 'e12',
     attendance: present(['w2', 'w5', 'w9', 'w10'], ['w2', 'w5', 'w9', 'w10']),
-    startTime: '08:30', endTime: '17:30', otHours: 2,
+    startTime: '08:30', endTime: '17:30',
     workDone: ['Pool deck paving — 60% complete', 'Irrigation trench excavation'],
     issues: ['Paver delivery short by 200 units, supplier notified'],
     nextDayPlan: ['Complete pool deck paving', 'Lay irrigation trunk line'],
@@ -509,7 +509,7 @@ const recentReports: DailyWorkReport[] = [
   {
     id: 'r6', projectId: 'p3', siteLocation: 'Kovalam', date: today(), foremanId: 'e12',
     attendance: present(['w9', 'w10', 'w15', 'w16', 'w17'], ['w9', 'w10', 'w15', 'w16', 'w17'], '08:30', '17:30'),
-    startTime: '08:30', endTime: '17:30', otHours: 1,
+    startTime: '08:30', endTime: '17:30',
     workDone: ['Pool deck paving completed', 'Irrigation trunk line laid to zone 3'],
     issues: ['Nothing'],
     nextDayPlan: ['Begin planting to the entrance beds', 'Pressure-test irrigation zone 3'],
@@ -525,7 +525,7 @@ const recentReports: DailyWorkReport[] = [
   {
     id: 'r7', projectId: 'p2', siteLocation: 'Panampilly Nagar, Kochi', date: today(), foremanId: 'e13',
     attendance: present(['w18', 'w19', 'w20'], ['w18', 'w19', 'w20'], '09:00', '16:30'),
-    startTime: '09:00', endTime: '16:30', otHours: 0,
+    startTime: '09:00', endTime: '16:30',
     workDone: ['Softscape bed preparation at the rear garden', 'Palm pit excavation'],
     issues: ['Nothing'],
     nextDayPlan: ['Set out palms per the planting drawing'],
@@ -579,7 +579,7 @@ const historicReports: DailyWorkReport[] = Array.from({ length: 13 }, (_, i) => 
       // The foreman's own crew member is always there; others miss the odd day.
       const here = crew.filter((w, i) => i === 0 || hash(w + date) % 100 >= 12)
       const start = ['08:30', '09:00', '09:30'][h % 3]
-      const end = ['16:30', '17:00', '17:30'][(h >>> 2) % 3]
+      const end = ['16:30', '17:00', '18:30'][(h >>> 2) % 3]
       const lines = WORK_LINES[projectId]
       const issue = h % 7 === 0 ? ISSUE_LINES[h % ISSUE_LINES.length] : 'Nothing'
       const id = `rh-${projectId}-${date}`
@@ -587,7 +587,7 @@ const historicReports: DailyWorkReport[] = Array.from({ length: 13 }, (_, i) => 
       return {
         id, projectId, siteLocation: project.siteLocation, date, foremanId,
         attendance: present(here, crew, start, end),
-        startTime: start, endTime: end, otHours: h % 5 === 0 ? 1 : 0,
+        startTime: start, endTime: end,
         workDone: [lines[h % lines.length], lines[(h + 1) % lines.length]],
         issues: [issue],
         nextDayPlan: [lines[(h + 2) % lines.length]],
@@ -797,7 +797,8 @@ export const attendance: AttendanceEntry[] = employees
           // Today's check-out is still to come.
           checkOut: date === today() ? undefined
             : status === 'Present' ? '18:00' : status === 'Half Day' ? '13:30' : undefined,
-          otHours: status === 'Present' && date !== today() && roll > 93 ? 1 + (roll % 2) : undefined,
+          // Foremen's overtime is worked out from their times.
+          otHours: employee.role !== 'foreman' && status === 'Present' && date !== today() && roll > 93 ? 1 + (roll % 2) : undefined,
         }
       }),
   )

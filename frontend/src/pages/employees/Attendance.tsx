@@ -9,6 +9,7 @@ import {
   STATUS_CELL, STATUS_CODE, daysOfMonth, indexRegister, indexWorkerReports, isOffDay,
   resolveDay, totalsFor, type ResolvedDay,
 } from '../../domain/attendance'
+import { formatOt, overtimeRule } from '../../domain/overtime'
 import {
   ATTENDANCE_STATUSES, DEPARTMENTS, type ID, type PersonKind, type StaffAttendanceStatus,
 } from '../../domain/types'
@@ -82,7 +83,8 @@ export function Attendance() {
     && (!group || p.group === group)
     && (!q || p.name.toLowerCase().includes(q) || p.sub.toLowerCase().includes(q)))
 
-  const dayOf = (p: Person, d: string) => resolveDay(p.kind, p.id, d, register, workerReports)
+  const overtime = overtimeRule(db)
+  const dayOf = (p: Person, d: string) => resolveDay(p.kind, p.id, d, register, workerReports, overtime)
   const todays = shown.map((p) => ({ person: p, day: dayOf(p, date) }))
   const count = (s: StaffAttendanceStatus) => todays.filter((t) => t.day?.status === s).length
   const unmarked = todays.filter((t) => !t.day)
@@ -193,7 +195,8 @@ export function Attendance() {
         )}
         <p className="border-t border-stone-100 px-5 py-3 text-xs text-stone-400">
           Tap P, H, L or A to set the day — tap it again to clear. Marking someone present fills in the working hours
-          from Settings ({formatTime(start)} – {formatTime(end)}); change the time in, time out or overtime right on the card.
+          from Settings ({formatTime(start)} – {formatTime(end)} for the office, {formatTime(overtime.start)} – {formatTime(overtime.end)} for execution workers and foremen);
+          change the time in, time out or overtime right on the card. Execution workers' and foremen's overtime is worked out from their times.
         </p>
       </Section>
 
@@ -353,7 +356,7 @@ function MonthRegister({
                             type="button"
                             disabled={future}
                             onClick={() => onOpen(p, d)}
-                            title={day ? `${formatDate(d)} · ${day.status}${day.checkIn ? ` · in ${formatTime(day.checkIn)}` : ''}${day.checkOut ? ` · out ${formatTime(day.checkOut)}` : ''}${day.otHours ? ` · OT ${day.otHours}h` : ''}${day.source === 'report' ? ' · from daily report' : ''}` : formatDate(d)}
+                            title={day ? `${formatDate(d)} · ${day.status}${day.checkIn ? ` · in ${formatTime(day.checkIn)}` : ''}${day.checkOut ? ` · out ${formatTime(day.checkOut)}` : ''}${day.otHours ? ` · OT ${formatOt(day.otHours)}` : ''}${day.source === 'report' ? ' · from daily report' : ''}` : formatDate(d)}
                             className={`relative mx-auto flex h-7 w-7 items-center justify-center rounded-md text-[11px] font-bold transition ${
                               day ? `ring-1 ring-inset ${STATUS_CELL[day.status]}` : off ? 'text-stone-300' : 'text-stone-300 hover:bg-stone-100'
                             } ${future ? 'cursor-default' : 'hover:brightness-95'} ${day?.source === 'report' ? 'outline-dashed outline-1 outline-offset-[-3px] outline-brand-600/30' : ''}`}
@@ -368,7 +371,7 @@ function MonthRegister({
                     <td className="border-b border-l border-stone-100 px-2 text-center tabular-nums text-amber-700">{t.half}</td>
                     <td className="border-b border-l border-stone-100 px-2 text-center tabular-nums text-violet-700">{t.leave}</td>
                     <td className="border-b border-l border-stone-100 px-2 text-center tabular-nums text-red-700">{t.absent}</td>
-                    <td className="border-b border-l border-stone-100 px-2 text-center tabular-nums text-stone-600">{t.ot ? `${t.ot}h` : '—'}</td>
+                    <td className="border-b border-l border-stone-100 px-2 text-center tabular-nums text-stone-600">{t.ot ? formatOt(t.ot) : '—'}</td>
                     <td className="border-b border-l border-stone-100 px-2 text-center font-bold tabular-nums text-stone-900">
                       {t.days}{t.offDayWork ? '*' : ''}
                     </td>

@@ -86,7 +86,10 @@ export interface AttendanceEntry {
   status: StaffAttendanceStatus
   checkIn?: string
   checkOut?: string
-  /** Overtime in hours, recorded separately from the working day. */
+  /**
+   * Overtime in hours, when set by hand. Left out for site workers and foremen
+   * otherwise: theirs is worked out from the times (domain/overtime).
+   */
   otHours?: number
   /** Set when the person marked the day themselves (check in / check out), rather than a manager. */
   selfMarked?: boolean
@@ -623,8 +626,6 @@ export interface DailyWorkReport {
   attendance: ReportWorkerEntry[]
   startTime: string
   endTime: string
-  /** Overtime is held separately and only an authorised role may adjust it. */
-  otHours: number
   workDone: string[]
   issues: string[]
   nextDayPlan: string[]
@@ -1120,8 +1121,6 @@ export interface Settings {
   /** Photos are shrunk on the foreman's phone before upload: longest side in px, and a size target in KB. */
   photoMaxPx: number
   photoMaxKb: number
-  /** Roles permitted to adjust the OT figure on a submitted report. */
-  otAdjustRoles: RoleKey[]
   freeMaintenanceMonths: number
   /** Module access per role, edited from Settings → Roles & Permissions. */
   permissions: PermissionMatrix
@@ -1138,6 +1137,13 @@ export interface Settings {
    * ends at `halfDayEnd` — and any day can still be changed by hand.
    */
   workHours: WorkHours
+  /**
+   * The same for the site crew: execution workers and foremen. Time they work
+   * before `start` or after `end` is overtime.
+   */
+  crewHours: WorkHours
+  /** Paid for each hour of the crew's overtime, on top of their wage or salary. */
+  otRatePerHour: number
   /** Company details and default wording for BOQ and quotation documents. */
   documents: DocumentSettings
 }

@@ -20,11 +20,13 @@ export function defaultSettings(): Settings {
     photosMandatory: false,
     photoMaxPx: 1600,
     photoMaxKb: 300,
-    otAdjustRoles: ['super_admin', 'ceo', 'execution_head', 'execution_pm'],
     freeMaintenanceMonths: 1,
     permissions: defaultPermissions(),
     holidays: [],
     workHours: { start: '09:00', end: '18:00', halfDayEnd: '13:30' },
+    // Execution workers and foremen: 8 to 5, and ₹100 an hour outside it.
+    crewHours: { start: '08:00', end: '17:00', halfDayEnd: '12:30' },
+    otRatePerHour: 100,
     workerSkills: [
       'Carpenter', 'Driver / Helper', 'Electrician', 'Foreman / Hardscape', 'Foreman / Lawn', 'Foreman / Planting',
       'Gardener', 'Helper', 'Lawn Specialist', 'Mason', 'Painter', 'Plumber / Irrigation', 'Tile & Paver Layer',

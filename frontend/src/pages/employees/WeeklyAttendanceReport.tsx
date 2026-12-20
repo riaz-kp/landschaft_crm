@@ -9,6 +9,7 @@ import {
   STATUS_CODE, daysOfMonth, indexRegister, indexWorkerReports, isOffDay, resolveDay, totalsFor,
   type AttendanceTotals, type ResolvedDay,
 } from '../../domain/attendance'
+import { earnsOvertime, formatOt, overtimePay, overtimeRule, overtimeRuleText, reportOvertime, roundOt } from '../../domain/overtime'
 import type { DailyWorkReport, ID, PayRecord, PayType, PersonKind } from '../../domain/types'
 import { Checkbox, Modal, Pills, StatTile, Tabs } from '../../components/ui'
 import { Icon } from '../../components/Icon'
@@ -40,6 +41,8 @@ export interface WeekPerson {
   sites: string[]
   /** What the days worked are worth: the day rate, or the month's salary spread over its working days. */
   earned: number
+  /** Pay for the period's overtime: site workers and foremen only. */
+  otEarned: number
   /** TA earned from the km on the week's daily reports (0 while TA is off), and the km behind it. */
   taEarned: number
   taKm: number
@@ -49,7 +52,7 @@ export interface WeekPerson {
   wagesForWeek: number
   /** Salary or wages paid in the period for an earlier month, such as last month's salary. Listed, not set against the period. */
   paidForEarlier: number
-  /** Earned (with TA earned), less this period's salary or wages paid, advances and deductions — the same rule as the monthly pay summary. */
+  /** Earned (with overtime and TA earned), less this period's salary or wages paid, advances and deductions — the same rule as the monthly pay summary. */
   net: number
   payments: PayRecord[]
 }
@@ -110,6 +113,7 @@ export function weeklyAttendanceData(db: DbShape, week: DateRange, who: Who): We
   const { rate } = dayRates(db)
   const siteName = (id: ID) => db.projects.find((p) => p.id === id)?.siteLocation ?? ''
   const weekMonths = monthsIn(week)
+  const overtime = overtimeRule(db)
 
   type Base = Pick<WeekPerson, 'kind' | 'id' | 'name' | 'role' | 'group' | 'isForeman' | 'monthlySalary' | 'dailyWage'>
   const people: Base[] = [
@@ -126,7 +130,7 @@ export function weeklyAttendanceData(db: DbShape, week: DateRange, who: Who): We
 
   return people.map((person) => {
     const days = dates.map((date) => ({
-      date, day: date <= today() ? resolveDay(person.kind, person.id, date, register, workerReports) : undefined,
+      date, day: date <= today() ? resolveDay(person.kind, person.id, date, register, workerReports, overtime) : undefined,
     }))
     const earned = Math.round(days.reduce((sum, { date, day }) => {
       const share = DAY_SHARE[day?.status ?? ''] ?? 0
@@ -144,18 +148,21 @@ export function weeklyAttendanceData(db: DbShape, week: DateRange, who: Who): We
     const ta = taEarned(db.reports, person.kind, person.id, week.from, week.to, db.settings)
     // With TA on, travel still owed joins the net, as on the monthly pay summary.
     const taOwed = db.settings.taEnabled ? ta.amount - paid.TA : 0
+    const totals = totalsFor(days, holidays)
+    const otEarned = earnsOvertime(person.kind, person.id, overtime) ? overtimePay(totals.ot, overtime) : 0
     return {
       ...person,
       days,
+      otEarned,
       taEarned: ta.amount,
       taKm: ta.km,
-      totals: totalsFor(days, holidays),
+      totals,
       sites: [...new Set(days.flatMap(({ day }) => day?.projectIds ?? []).map(siteName))].filter(Boolean),
       earned,
       paid,
       wagesForWeek,
       paidForEarlier,
-      net: earned - wagesForWeek - paid.Advance - paid.Deduction + taOwed,
+      net: earned + otEarned - wagesForWeek - paid.Advance - paid.Deduction + taOwed,
       payments,
     }
   })
@@ -173,6 +180,10 @@ export interface WorkReportRow {
   wages: number
   /** The foreman's own day on the report, at their salary or day rate. */
   foremanDay: number
+  /** The crew's overtime hours, from the report's work timing or set by hand. */
+  ot: number
+  /** Overtime pay of everyone on the report, the foreman included, split like the wages when someone was on two sites. */
+  otPay: number
   taKm: number
   /** TA on the report's km (0 while TA is off), each day's free km shared across that day's reports. */
   ta: number
@@ -184,17 +195,21 @@ export function workReportRows(db: DbShape, range: DateRange): WorkReportRow[] {
   const register = indexRegister(db.attendance)
   const workerReports = indexWorkerReports(db.reports)
   const { kindOf, rate } = dayRates(db)
+  const overtime = overtimeRule(db)
   const filed = db.reports.filter((r) => r.status !== 'Draft' && r.date >= range.from && r.date <= range.to)
   const sameDay = new Map<string, DailyWorkReport[]>()
   for (const r of db.reports) if (r.status !== 'Draft') sameDay.set(r.date, [...(sameDay.get(r.date) ?? []), r])
 
-  /** A person's day on one report: their share of a day worked, split across the reports they are on that day. */
+  /** A person's day on one report: their share of a day worked and its overtime, split across the reports they are on that day. */
   const dayCost = (id: ID, date: string) => {
     const kind = kindOf(id)
-    const day = resolveDay(kind, id, date, register, workerReports)
+    const day = resolveDay(kind, id, date, register, workerReports, overtime)
     const share = DAY_SHARE[day?.status ?? ''] ?? 0
     const on = workerReports.get(id)?.get(date)?.length || 1
-    return (share / on) * rate(kind, id, date)
+    return {
+      wage: (share / on) * rate(kind, id, date),
+      ot: earnsOvertime(kind, id, overtime) ? ((day?.otHours ?? 0) / on) * overtime.ratePerHour : 0,
+    }
   }
   /** A person's TA on one report: the day's TA, shared by the km on each of that day's reports. */
   const taCost = (report: DailyWorkReport, id: ID) => {
@@ -209,8 +224,11 @@ export function workReportRows(db: DbShape, range: DateRange): WorkReportRow[] {
     .map((report) => {
       const project = db.projects.find((p) => p.id === report.projectId)
       const present = [...new Set(report.attendance.filter((a) => a.present).map((a) => a.workerId))].filter((id) => id !== report.foremanId)
-      const wages = Math.round(present.reduce((s, id) => s + dayCost(id, report.date), 0))
-      const foremanDay = Math.round(dayCost(report.foremanId, report.date))
+      const crew = present.map((id) => dayCost(id, report.date))
+      const foremanCost = dayCost(report.foremanId, report.date)
+      const wages = Math.round(crew.reduce((s, c) => s + c.wage, 0))
+      const foremanDay = Math.round(foremanCost.wage)
+      const otPay = Math.round(crew.reduce((s, c) => s + c.ot, foremanCost.ot))
       const travellers = [...new Set([report.foremanId, ...report.ta.map((t) => t.workerId)])]
       const ta = Math.round(travellers.reduce((s, id) => s + taCost(report, id), 0))
       const taKm = report.ta.reduce((s, t) => s + (t.distanceKm || 0), 0) + (report.foremanKm ?? 0)
@@ -220,8 +238,9 @@ export function workReportRows(db: DbShape, range: DateRange): WorkReportRow[] {
         project: project?.name ?? '',
         foreman: db.employees.find((e) => e.id === report.foremanId)?.name ?? '',
         workers: present.length,
+        ot: reportOvertime(report, overtime), otPay,
         wages, foremanDay, taKm, ta,
-        total: wages + foremanDay + ta,
+        total: wages + foremanDay + otPay + ta,
       }
     })
     .sort((a, b) => a.report.date.localeCompare(b.report.date) || a.site.localeCompare(b.site))
@@ -254,14 +273,16 @@ async function exportWeeklyAttendance(db: DbShape, people: WeekPerson[], work: W
     { label: 'Days worked (half days as ½)', value: sum((p) => p.totals.days) },
     { label: 'Present', value: sum((p) => p.totals.present) }, { label: 'Half days', value: sum((p) => p.totals.half) },
     { label: 'Leave', value: sum((p) => p.totals.leave) }, { label: 'Absent', value: sum((p) => p.totals.absent) },
-    { label: 'Overtime hours', value: sum((p) => p.totals.ot) },
+    { label: 'Overtime hours', value: roundOt(sum((p) => p.totals.ot)) },
     { label: 'Daily work reports filed', value: work.length },
     ...(withPay ? [
       { label: 'Work reports: workers\u2019 wages', amount: work.reduce((s, r) => s + r.wages, 0) },
       { label: 'Work reports: foremen\u2019s days', amount: work.reduce((s, r) => s + r.foremanDay, 0) },
+      { label: 'Work reports: overtime', amount: work.reduce((s, r) => s + r.otPay, 0) },
       ...(db.settings.taEnabled ? [{ label: 'Work reports: TA', amount: work.reduce((s, r) => s + r.ta, 0) }] : []),
       { label: 'Work reports: total', amount: work.reduce((s, r) => s + r.total, 0) },
       { label: 'Earned in the period', amount: sum((p) => p.earned) },
+      { label: `Overtime earned in the period (${formatCurrency(db.settings.otRatePerHour)} an hour)`, amount: sum((p) => p.otEarned) },
       ...(db.settings.taEnabled ? [{ label: 'TA earned in the period (from the daily reports)', amount: sum((p) => p.taEarned) }] : []),
       { label: 'Salary and wages paid for this period', amount: sum((p) => p.wagesForWeek) },
       { label: 'Advances', amount: sum((p) => p.paid.Advance) }, { label: 'Deductions', amount: sum((p) => p.paid.Deduction) },
@@ -277,6 +298,7 @@ async function exportWeeklyAttendance(db: DbShape, people: WeekPerson[], work: W
   const workTotals: WorkTotals = {
     workers: work.reduce((s, r) => s + r.workers, 0), wages: work.reduce((s, r) => s + r.wages, 0),
     foremanDay: work.reduce((s, r) => s + r.foremanDay, 0), taKm: work.reduce((s, r) => s + r.taKm, 0),
+    ot: work.reduce((s, r) => s + r.ot, 0), otPay: work.reduce((s, r) => s + r.otPay, 0),
     ta: work.reduce((s, r) => s + r.ta, 0), total: work.reduce((s, r) => s + r.total, 0),
   }
   const workRows: WorkSheetRow[] = [...work.map((row) => ({ row })), ...(work.length ? [{ totals: workTotals }] : [])]
@@ -326,7 +348,7 @@ async function exportWeeklyAttendance(db: DbShape, people: WeekPerson[], work: W
         { header: 'In', value: (r) => (r.day.checkIn ? formatTime(r.day.checkIn) : ''), width: 10 },
         { header: 'Out', value: (r) => (r.day.checkOut ? formatTime(r.day.checkOut) : ''), width: 10 },
         { header: 'Hours', value: (r) => (r.day.checkIn && r.day.checkOut ? Math.round(minutesBetween(r.day.checkIn, r.day.checkOut) / 6) / 10 : undefined), width: 8 },
-        { header: 'OT hours', value: (r) => r.day.otHours, width: 9 },
+        { header: 'OT hours', value: (r) => (r.day.otHours ? roundOt(r.day.otHours) : undefined), width: 9 },
         { header: 'Off day', value: (r) => isOffDay(r.date, holidays), width: 9 },
         { header: 'From', value: (r) => (r.day.source === 'report' ? 'Daily report' : 'Register'), width: 13 },
         { header: 'Project', value: (r) => r.day.projectIds.map((id) => db.projects.find((p) => p.id === id)?.name).filter(Boolean).join(', '), width: 30 },
@@ -343,10 +365,11 @@ async function exportWeeklyAttendance(db: DbShape, people: WeekPerson[], work: W
         { header: 'Foreman', value: (r) => r.row?.foreman ?? '', width: 14 },
         { header: 'Workers present', value: wr('workers'), width: 15 },
         { header: 'Hours', value: (r) => (r.row ? `${r.row.report.startTime || ''}–${r.row.report.endTime || ''}` : ''), width: 13 },
-        { header: 'OT hours', value: (r) => r.row?.report.otHours || undefined, width: 9 },
+        { header: 'OT hours', value: (r) => roundOt(wr('ot')(r)) || undefined, width: 9 },
         ...(withPay ? [
           { header: 'Workers\u2019 wages (\u20b9)', value: wr('wages'), width: 16, format: RUPEES },
           { header: 'Foreman\u2019s day (\u20b9)', value: wr('foremanDay'), width: 16, format: RUPEES },
+          { header: 'OT pay (\u20b9)', value: wr('otPay'), width: 12, format: RUPEES },
           ...(db.settings.taEnabled ? [
             { header: 'TA km', value: wr('taKm'), width: 8 },
             { header: 'TA (\u20b9)', value: wr('ta'), width: 10, format: RUPEES },
@@ -369,6 +392,7 @@ async function exportWeeklyAttendance(db: DbShape, people: WeekPerson[], work: W
           { header: 'Days worked', value: (p) => p.totals.days, width: 12 },
           { header: 'OT hours', value: (p) => p.totals.ot, width: 9 },
           { header: 'Earned (₹)', value: (p) => p.earned, width: 12, format: RUPEES },
+          { header: 'OT pay (₹)', value: (p) => p.otEarned, width: 12, format: RUPEES },
           ...(db.settings.taEnabled ? [
             { header: 'TA km', value: (p: WeekPerson) => p.taKm || undefined, width: 8 },
             { header: 'TA earned (₹)', value: (p: WeekPerson) => p.taEarned, width: 13, format: RUPEES },
@@ -531,7 +555,7 @@ export function WeeklyAttendanceReportModal({ onClose, initialWho = 'all' }: { o
           </p>
         ) : <>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <StatTile label="Days Worked" value={sum((p) => p.totals.days)} sub={`${people.length} people · ${sum((p) => p.totals.ot)}h OT`} icon="calendar" />
+            <StatTile label="Days Worked" value={sum((p) => p.totals.days)} sub={`${people.length} people · ${formatOt(sum((p) => p.totals.ot))} OT`} icon="calendar" />
             {pay ? <>
               <StatTile label="Earned" value={formatCurrency(sum((p) => p.earned), true)} tone="green" icon="rupee" sub={describeRange(range)} />
               <StatTile label="Work Reports" value={formatCurrency(workSum((r) => r.total), true)} tone="blue" icon="hardhat" sub={`${work.length} reports`} />
@@ -565,6 +589,7 @@ export function WeeklyAttendanceReportModal({ onClose, initialWho = 'all' }: { o
                     {pay && <>
                       <th className={th}>Rate</th>
                       <th className={th}>Earned</th>
+                      <th className={th}>OT pay</th>
                       {ta && <th className={th}>TA</th>}
                       <th className={th}>Paid</th>
                       <th className="px-3 py-2 text-right">Net payable</th>
@@ -581,10 +606,11 @@ export function WeeklyAttendanceReportModal({ onClose, initialWho = 'all' }: { o
                       <td className={td}>{p.totals.days}</td>
                       <td className={`${td} text-stone-500`}>{p.totals.leave || '—'}</td>
                       <td className={`${td} text-stone-500`}>{p.totals.absent || '—'}</td>
-                      <td className={`${td} text-stone-500`}>{p.totals.ot ? `${p.totals.ot}h` : '—'}</td>
+                      <td className={`${td} text-stone-500`}>{p.totals.ot ? formatOt(p.totals.ot) : '—'}</td>
                       {pay && <>
                         <td className={`${td} text-xs text-stone-400`}>{p.dailyWage ? `${formatCurrency(p.dailyWage)}/day` : p.monthlySalary ? `${formatCurrency(p.monthlySalary, true)}/mo` : '—'}</td>
                         <td className={td}>{p.earned ? formatCurrency(p.earned) : '—'}</td>
+                        <td className={td}>{p.otEarned ? formatCurrency(p.otEarned) : '—'}</td>
                         {ta && <td className={td}>{p.taEarned ? formatCurrency(p.taEarned) : '—'}</td>}
                         <td className={td}>{p.wagesForWeek + p.paid.Advance ? formatCurrency(p.wagesForWeek + p.paid.Advance) : '—'}</td>
                         <td className={`px-3 py-1.5 text-right font-semibold tabular-nums ${p.net < 0 ? 'text-red-700' : 'text-stone-900'}`}>{signed(p.net)}</td>
@@ -599,10 +625,11 @@ export function WeeklyAttendanceReportModal({ onClose, initialWho = 'all' }: { o
                       <td className={td}>{sum((p) => p.totals.days)}</td>
                       <td className={td}>{sum((p) => p.totals.leave)}</td>
                       <td className={td}>{sum((p) => p.totals.absent)}</td>
-                      <td className={td}>{sum((p) => p.totals.ot)}h</td>
+                      <td className={td}>{formatOt(sum((p) => p.totals.ot))}</td>
                       {pay && <>
                         <td />
                         <td className={td}>{formatCurrency(sum((p) => p.earned))}</td>
+                        <td className={td}>{formatCurrency(sum((p) => p.otEarned))}</td>
                         {ta && <td className={td}>{formatCurrency(sum((p) => p.taEarned))}</td>}
                         <td className={td}>{formatCurrency(sum((p) => p.wagesForWeek + p.paid.Advance))}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{signed(sum((p) => p.net))}</td>
@@ -627,6 +654,7 @@ export function WeeklyAttendanceReportModal({ onClose, initialWho = 'all' }: { o
                       {pay && <>
                         <th className={th}>Wages</th>
                         <th className={th}>Foreman</th>
+                        <th className={th}>OT pay</th>
                         {ta && <th className={th}>TA</th>}
                         <th className="px-3 py-2 text-right">Amount</th>
                       </>}
@@ -643,10 +671,11 @@ export function WeeklyAttendanceReportModal({ onClose, initialWho = 'all' }: { o
                           <span className="ml-1.5 text-xs text-stone-400">{r.foreman}</span>
                         </td>
                         <td className={td}>{r.workers}</td>
-                        <td className={`${td} text-stone-500`}>{r.report.otHours ? `${r.report.otHours}h` : '—'}</td>
+                        <td className={`${td} text-stone-500`}>{r.ot ? formatOt(r.ot) : '—'}</td>
                         {pay && <>
                           <td className={td}>{formatCurrency(r.wages)}</td>
                           <td className={td}>{r.foremanDay ? formatCurrency(r.foremanDay) : '—'}</td>
+                          <td className={td}>{r.otPay ? formatCurrency(r.otPay) : '—'}</td>
                           {ta && <td className={td}>{r.ta ? formatCurrency(r.ta) : '—'}</td>}
                           <td className="px-3 py-1.5 text-right font-semibold tabular-nums text-stone-900">{formatCurrency(r.total)}</td>
                         </>}
@@ -657,10 +686,11 @@ export function WeeklyAttendanceReportModal({ onClose, initialWho = 'all' }: { o
                     <tr>
                       <td className="px-3 py-2" colSpan={2}>Total · {work.length} reports</td>
                       <td className={td}>{workSum((r) => r.workers)}</td>
-                      <td className={td}>{workSum((r) => r.report.otHours)}h</td>
+                      <td className={td}>{formatOt(workSum((r) => r.ot))}</td>
                       {pay && <>
                         <td className={td}>{formatCurrency(workSum((r) => r.wages))}</td>
                         <td className={td}>{formatCurrency(workSum((r) => r.foremanDay))}</td>
+                        <td className={td}>{formatCurrency(workSum((r) => r.otPay))}</td>
                         {ta && <td className={td}>{formatCurrency(workSum((r) => r.ta))}</td>}
                         <td className="px-3 py-2 text-right tabular-nums">{formatCurrency(workSum((r) => r.total))}</td>
                       </>}
@@ -674,9 +704,10 @@ export function WeeklyAttendanceReportModal({ onClose, initialWho = 'all' }: { o
           <p className="text-xs text-stone-500">
             Weeks run Saturday to Friday. Sheets: Summary, Attendance (P / H / L / A for each day), Daily Detail (times, overtime, site), Work Reports (each filed daily report{pay && ' with its amount and a total row'})
             {pay && ', Payout and Payments'}. Workers' and foremen's days come from the register, or from the daily reports where the register is blank — a foreman who filed a report counts as present that day.
-            {pay && ' A work report’s amount is the day’s wages of the workers on it (halved for a half day, split when someone was on two sites), the foreman’s day at their salary or day rate'}
+            {pay && ' A work report’s amount is the day’s wages of the workers on it (halved for a half day, split when someone was on two sites), the foreman’s day at their salary or day rate, plus everyone’s overtime'}
             {pay && ta && ', and the TA on its km'}
             {pay && '. Earned is the day rate per day worked, or the monthly salary spread over the month’s working days. Net payable is earned less the salary or wages, advances and deductions paid in the period; pay for an earlier month, such as last month’s salary, is listed separately and not set against it.'}
+            {pay && ` Overtime is paid to execution workers and foremen at ${overtimeRuleText({ ...db.settings.crewHours, ratePerHour: db.settings.otRatePerHour })}, and added to net payable.`}
             {pay && ta && ' TA earned from the km on the daily reports is added to net payable, less TA paid in the period.'}
           </p>
         </>}

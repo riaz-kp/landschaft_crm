@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useDb } from '../../state/useDb'
 import { usePermissions } from '../../state/permissions'
 import { formatCurrency, formatDate, formatDuration, minutesBetween, today } from '../../domain/format'
+import { formatOt, overtimeRule, reportOvertime } from '../../domain/overtime'
 import { describeRange } from '../../domain/period'
 import {
   PageHeader, Section, StatusBadge, SiteName, Table, EmptyState, StatTile,
@@ -23,6 +24,7 @@ export function WorkReports() {
   const [range, setRange] = useState(() => weekOf(today(), PAY_WEEK_START))
   const foremen = db.employees.filter((e) => e.role === 'foreman')
   const ta = db.settings.taEnabled
+  const overtime = overtimeRule(db)
 
   const inRange = db.reports.filter((r) => r.date >= range.from && r.date <= range.to)
   // Drafts are listed but not priced: they only count once submitted, as for attendance.
@@ -47,7 +49,7 @@ export function WorkReports() {
         <StatTile label="Approved" value={inRange.filter((r) => r.status === 'Approved').length} tone="green" />
         <StatTile label="Total Worker-Days" value={filed.reduce((s, r) => s + present(r), 0)} />
         {canSeePay
-          ? <StatTile label="Total Amount" value={formatCurrency(total)} tone="amber" icon="rupee" sub="wages, foremen's days and TA" />
+          ? <StatTile label="Total Amount" value={formatCurrency(total)} tone="amber" icon="rupee" sub="wages, foremen's days, overtime and TA" />
           : <StatTile label="Foremen" value={foremen.length} />}
       </div>
 
@@ -69,7 +71,7 @@ export function WorkReports() {
               ) : (
                 <Table head={[
                   'Date', 'Project', 'Workers', 'Hours', 'OT', 'Work Done',
-                  ...(canSeePay ? ['Wages', 'Foreman', ...(ta ? ['TA'] : []), 'Amount'] : []),
+                  ...(canSeePay ? ['Wages', 'Foreman', 'OT Pay', ...(ta ? ['TA'] : []), 'Amount'] : []),
                   'Status', '',
                 ]}>
                   {reports.map((report) => {
@@ -86,13 +88,14 @@ export function WorkReports() {
                         <td className="td tabular-nums">
                           {formatDuration(minutesBetween(report.startTime, report.endTime))}
                         </td>
-                        <td className="td tabular-nums">{report.otHours ? `${report.otHours}h` : '—'}</td>
+                        <td className="td tabular-nums">{reportOvertime(report, overtime) ? formatOt(reportOvertime(report, overtime)) : '—'}</td>
                         <td className="td max-w-xs truncate">
                           {report.workDone.filter((w) => w.trim()).join('; ') || '—'}
                         </td>
                         {canSeePay && <>
                           <td className="td tabular-nums">{money(row?.wages)}</td>
                           <td className="td tabular-nums">{money(row?.foremanDay)}</td>
+                          <td className="td tabular-nums">{money(row?.otPay)}</td>
                           {ta && <td className="td tabular-nums">{money(row?.ta)}</td>}
                           <td className="td tabular-nums font-semibold text-stone-900">{money(row?.total)}</td>
                         </>}
@@ -111,10 +114,11 @@ export function WorkReports() {
                       <td className="td text-stone-500">{rows.length} filed</td>
                       <td className="td tabular-nums">{sum((r) => r.workers)}</td>
                       <td className="td" />
-                      <td className="td tabular-nums">{sum((r) => r.report.otHours) ? `${sum((r) => r.report.otHours)}h` : '—'}</td>
+                      <td className="td tabular-nums">{sum((r) => r.ot) ? formatOt(sum((r) => r.ot)) : '—'}</td>
                       <td className="td" />
                       <td className="td tabular-nums">{formatCurrency(sum((r) => r.wages))}</td>
                       <td className="td tabular-nums">{formatCurrency(sum((r) => r.foremanDay))}</td>
+                      <td className="td tabular-nums">{formatCurrency(sum((r) => r.otPay))}</td>
                       {ta && <td className="td tabular-nums">{formatCurrency(sum((r) => r.ta))}</td>}
                       <td className="td tabular-nums">{formatCurrency(sum((r) => r.total))}</td>
                       <td className="td" />

@@ -1,6 +1,7 @@
 import { api, type AttendancePatch } from '../../api/client'
 import { formatDuration, formatTime, minutesBetween } from '../../domain/format'
 import { STATUS_CELL, STATUS_CODE, fromReport, type ResolvedDay } from '../../domain/attendance'
+import { formatOt } from '../../domain/overtime'
 import { ATTENDANCE_STATUSES, type ID, type PersonKind } from '../../domain/types'
 import { TimeInput } from '../../components/TimeInput'
 
@@ -74,7 +75,7 @@ export function DayHours(ref: DayRef) {
       <p className="flex flex-wrap gap-x-4 gap-y-1 rounded-xl bg-stone-50 px-3 py-2 text-xs ring-1 ring-inset ring-stone-200/70">
         <span><span className="text-stone-400">In </span><strong className="tabular-nums text-stone-800">{formatTime(day.checkIn ?? '')}</strong></span>
         <span><span className="text-stone-400">Out </span><strong className="tabular-nums text-stone-800">{formatTime(day.checkOut ?? '')}</strong></span>
-        {ot > 0 && <span><span className="text-stone-400">OT </span><strong className="tabular-nums text-stone-800">{ot}h</strong></span>}
+        {ot > 0 && <span><span className="text-stone-400">OT </span><strong className="tabular-nums text-stone-800">{formatOt(ot)}</strong></span>}
       </p>
     )
   }
@@ -95,8 +96,12 @@ export function DayHours(ref: DayRef) {
         <span className="flex items-center gap-1.5">
           <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400">OT</span>
           <button type="button" onClick={() => stepOt(-0.5)} disabled={ot <= 0} className="btn-secondary h-7 w-7 p-0 text-base" aria-label={`Less overtime for ${name}`}>−</button>
-          <span className="w-9 text-center text-sm font-semibold tabular-nums text-stone-800">{ot}h</span>
+          <span className="min-w-9 whitespace-nowrap text-center text-sm font-semibold tabular-nums text-stone-800">{formatOt(ot)}</span>
           <button type="button" onClick={() => stepOt(0.5)} className="btn-secondary h-7 w-7 p-0 text-base" aria-label={`More overtime for ${name}`}>+</button>
+          {day.otSource === 'auto' && <span className="text-[11px] text-stone-400" title="Worked out from the time in and out">auto</span>}
+          {day.otSource === 'set' && (
+            <button type="button" onClick={() => save(ref, { otHours: undefined })} className="text-[11px] font-semibold text-brand-700" title="Overtime was set by hand. Work it out from the time in and out instead." aria-label={`Work out overtime for ${name} from the times`}>Use auto</button>
+          )}
         </span>
         {worked > 0 && <span className="text-[11px] tabular-nums text-stone-500">{formatDuration(worked)} worked</span>}
       </div>

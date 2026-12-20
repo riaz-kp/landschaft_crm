@@ -117,7 +117,6 @@ export interface Api {
     submit(reportId: ID, foremanId: ID): void
     approve(reportId: ID, reviewerId: ID, note?: string): void
     sendBack(reportId: ID, reviewerId: ID, note: string): void
-    setOt(reportId: ID, hours: number): void
   }
   leads: Crud<Lead, Omit<Lead, 'id' | 'createdAt'>> & {
     /** Won confirms the lead's enquiry projects: they get its client (made then if needed) and appear in Projects. */
