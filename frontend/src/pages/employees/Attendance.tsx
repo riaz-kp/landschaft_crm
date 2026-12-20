@@ -195,7 +195,7 @@ export function Attendance() {
         )}
         <p className="border-t border-stone-100 px-5 py-3 text-xs text-stone-400">
           Tap P, H, L or A to set the day — tap it again to clear. Marking someone present fills in the working hours
-          from Settings ({formatTime(start)} – {formatTime(end)} for the office, {formatTime(overtime.start)} – {formatTime(overtime.end)} for execution workers and foremen);
+          from Settings ({formatTime(start)} – {formatTime(end)} for the office, {formatTime(overtime.on(date).start)} – {formatTime(overtime.on(date).end)} for execution workers and foremen);
           change the time in, time out or overtime right on the card. Execution workers' and foremen's overtime is worked out from their times.
         </p>
       </Section>

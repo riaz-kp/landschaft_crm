@@ -318,7 +318,7 @@ export function DailyWorkReportForm({ editId }: {
           </div>
         </dl>
         <p className="mt-2 text-xs text-stone-400">
-          Time before {formatTime(overtime.start)} or after {formatTime(overtime.end)} counts as overtime by itself, for you and each worker.
+          Time before {formatTime(overtime.on(draft.date).start)} or after {formatTime(overtime.on(draft.date).end)} counts as overtime by itself, for you and each worker.
         </p>
       </FormSection>
 

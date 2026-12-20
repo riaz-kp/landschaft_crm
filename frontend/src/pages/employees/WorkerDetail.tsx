@@ -5,7 +5,7 @@ import { useDb } from '../../state/useDb'
 import { usePermissions } from '../../state/permissions'
 import { addDays, daysBetween, formatCurrency, formatDate, formatDateLong, formatTime, today } from '../../domain/format'
 import { daysOfMonth, indexRegister, indexWorkerReports, resolveDay, totalsFor } from '../../domain/attendance'
-import { formatOt, overtimePay, overtimeRule, overtimeRuleText, reportOvertime } from '../../domain/overtime'
+import { formatOt, overtimeBasis, overtimeRule, overtimeRuleText, reportOvertime } from '../../domain/overtime'
 import {
   PageHeader, Section, EmptyState, Avatar, Badge, Tabs, StatTile, Table, StatusBadge, SiteName, ConfirmDialog,
 } from '../../components/ui'
@@ -65,7 +65,7 @@ export function WorkerDetail() {
   )
   const todayDay = resolveDay('worker', worker.id, today(), register, workerReports, overtime)
 
-  const monthOtPay = overtimePay(monthTotals.ot, overtime)
+  const monthOtPay = monthTotals.otPay
 
   // Sites worked in the last 30 days, busiest first.
   const since = addDays(today(), -30)
@@ -178,7 +178,7 @@ export function WorkerDetail() {
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <StatTile label="Days This Month" value={monthTotals.days} tone="green" icon="calendar" />
-            <StatTile label="Overtime This Month" value={formatOt(monthTotals.ot)} tone="blue" icon="clock" sub={monthOtPay ? `${formatCurrency(monthOtPay)} at ${formatCurrency(overtime.ratePerHour)} an hour` : overtimeRuleText(overtime)} />
+            <StatTile label="Overtime This Month" value={formatOt(monthTotals.ot)} tone="blue" icon="clock" sub={monthOtPay ? `${formatCurrency(monthOtPay)} · ${overtimeBasis(monthTotals.ot, monthOtPay, overtime.on(today()))}` : overtimeRuleText(overtime.on(today()))} />
             <StatTile
               label="Earned This Month" tone="clay" icon="rupee"
               value={worker.dailyWage || monthOtPay ? formatCurrency(monthTotals.days * (worker.dailyWage ?? 0) + monthOtPay, true) : '—'}

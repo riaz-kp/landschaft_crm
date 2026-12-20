@@ -1,6 +1,6 @@
 import { nextId, nowTime, store, type DbShape } from '../data/store'
 import { addDays, capitalizeName, formatCurrency, formatDate, today } from '../domain/format'
-import { earnsOvertime, overtimeRule } from '../domain/overtime'
+import { earnsOvertime, overtimeRule, pastRulesAfter } from '../domain/overtime'
 import { LEAD_STATUSES } from '../domain/types'
 import type {
   ChatMessage, Clarification, Client, Comment, Consultation, DailyWorkReport, DocumentRecord, Employee, ID,
@@ -945,8 +945,9 @@ export const adapter: Api = {
         // Someone newly marked in gets the working hours from Settings. Switching between a
         // full and a half day moves a time out that was still the default along with it.
         // Site workers and foremen have their own hours, so a default day is never overtime.
-        const crew = earnsOvertime(kind, personId, overtimeRule(db))
-        const hours = crew ? db.settings.crewHours : db.settings.workHours
+        const overtime = overtimeRule(db)
+        const crew = earnsOvertime(kind, personId, overtime)
+        const hours = crew ? overtime.on(date) : db.settings.workHours
         const defaultOut = status === 'Half Day' ? hours.halfDayEnd : hours.end
         const otherOut = status === 'Half Day' ? hours.end : hours.halfDayEnd
         const wasWorking = working(existing?.status)
@@ -1330,7 +1331,8 @@ export const adapter: Api = {
   settings: {
     save(next: Settings) {
       store.update((db) => {
-        db.settings = next
+        // Days up to yesterday keep the overtime rule they had.
+        db.settings = { ...next, otPast: pastRulesAfter(db.settings, next, today()) }
       })
     },
   },

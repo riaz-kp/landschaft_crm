@@ -9,7 +9,7 @@ import {
   STATUS_CODE, daysOfMonth, indexRegister, indexWorkerReports, isOffDay, resolveDay, totalsFor,
   type AttendanceTotals, type ResolvedDay,
 } from '../../domain/attendance'
-import { earnsOvertime, formatOt, overtimePay, overtimeRule, overtimeRuleText, reportOvertime, roundOt } from '../../domain/overtime'
+import { formatOt, overtimeRule, overtimeRuleText, reportOvertime, roundOt } from '../../domain/overtime'
 import type { DailyWorkReport, ID, PayRecord, PayType, PersonKind } from '../../domain/types'
 import { Checkbox, Modal, Pills, StatTile, Tabs } from '../../components/ui'
 import { Icon } from '../../components/Icon'
@@ -149,7 +149,7 @@ export function weeklyAttendanceData(db: DbShape, week: DateRange, who: Who): We
     // With TA on, travel still owed joins the net, as on the monthly pay summary.
     const taOwed = db.settings.taEnabled ? ta.amount - paid.TA : 0
     const totals = totalsFor(days, holidays)
-    const otEarned = earnsOvertime(person.kind, person.id, overtime) ? overtimePay(totals.ot, overtime) : 0
+    const otEarned = totals.otPay
     return {
       ...person,
       days,
@@ -208,7 +208,7 @@ export function workReportRows(db: DbShape, range: DateRange): WorkReportRow[] {
     const on = workerReports.get(id)?.get(date)?.length || 1
     return {
       wage: (share / on) * rate(kind, id, date),
-      ot: earnsOvertime(kind, id, overtime) ? ((day?.otHours ?? 0) / on) * overtime.ratePerHour : 0,
+      ot: (day?.otPay ?? 0) / on,
     }
   }
   /** A person's TA on one report: the day's TA, shared by the km on each of that day's reports. */
@@ -282,7 +282,7 @@ async function exportWeeklyAttendance(db: DbShape, people: WeekPerson[], work: W
       ...(db.settings.taEnabled ? [{ label: 'Work reports: TA', amount: work.reduce((s, r) => s + r.ta, 0) }] : []),
       { label: 'Work reports: total', amount: work.reduce((s, r) => s + r.total, 0) },
       { label: 'Earned in the period', amount: sum((p) => p.earned) },
-      { label: `Overtime earned in the period (${formatCurrency(db.settings.otRatePerHour)} an hour)`, amount: sum((p) => p.otEarned) },
+      { label: 'Overtime earned in the period', amount: sum((p) => p.otEarned) },
       ...(db.settings.taEnabled ? [{ label: 'TA earned in the period (from the daily reports)', amount: sum((p) => p.taEarned) }] : []),
       { label: 'Salary and wages paid for this period', amount: sum((p) => p.wagesForWeek) },
       { label: 'Advances', amount: sum((p) => p.paid.Advance) }, { label: 'Deductions', amount: sum((p) => p.paid.Deduction) },
@@ -707,7 +707,7 @@ export function WeeklyAttendanceReportModal({ onClose, initialWho = 'all' }: { o
             {pay && ' A work report’s amount is the day’s wages of the workers on it (halved for a half day, split when someone was on two sites), the foreman’s day at their salary or day rate, plus everyone’s overtime'}
             {pay && ta && ', and the TA on its km'}
             {pay && '. Earned is the day rate per day worked, or the monthly salary spread over the month’s working days. Net payable is earned less the salary or wages, advances and deductions paid in the period; pay for an earlier month, such as last month’s salary, is listed separately and not set against it.'}
-            {pay && ` Overtime is paid to execution workers and foremen at ${overtimeRuleText({ ...db.settings.crewHours, ratePerHour: db.settings.otRatePerHour })}, and added to net payable.`}
+            {pay && ` Overtime is paid to execution workers and foremen at ${overtimeRuleText(overtimeRule(db).on(range.to))}, and added to net payable. A change to that rule counts from the day it is saved.`}
             {pay && ta && ' TA earned from the km on the daily reports is added to net payable, less TA paid in the period.'}
           </p>
         </>}

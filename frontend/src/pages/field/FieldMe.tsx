@@ -5,8 +5,9 @@ import { useDb } from '../../state/useDb'
 import { useSession } from '../../state/session'
 import { titleOf } from '../../domain/roles'
 import { formatCurrency, formatDate, formatDateLong, today, whatsappUrl } from '../../domain/format'
+import { daysOfMonth } from '../../domain/attendance'
 import { PAY_TONE } from '../../domain/pay'
-import { formatOt, overtimeRule, overtimeRuleText } from '../../domain/overtime'
+import { formatOt, overtimeBasis, overtimeRule, overtimeRuleText } from '../../domain/overtime'
 import { BLOOD_GROUPS } from '../../domain/types'
 import { Avatar, Badge, Field, SiteName } from '../../components/ui'
 import { Icon } from '../../components/Icon'
@@ -83,7 +84,8 @@ export function FieldPay() {
   const records = db.payRecords
     .filter((r) => r.kind === 'employee' && r.personId === user.id)
     .sort((a, b) => b.date.localeCompare(a.date))
-  const overtime = overtimeRule(db)
+  // The rule at the end of the month shown: a past month keeps its own.
+  const monthRule = overtimeRule(db).on(daysOfMonth(month).at(-1)!)
   const lastSalary = records.find((r) => r.type === 'Salary')
 
   return (
@@ -102,7 +104,7 @@ export function FieldPay() {
         <p className="mt-1 font-display text-4xl font-bold tabular-nums">{formatCurrency(s.earned)}</p>
         <p className="mt-1 text-xs text-brand-200">{s.basis}</p>
         {s.otEarned > 0 && (
-          <p className="mt-1 text-xs text-brand-100">+ {formatCurrency(s.otEarned)} overtime · {formatOt(s.otHours)} × {formatCurrency(overtime.ratePerHour)} an hour</p>
+          <p className="mt-1 text-xs text-brand-100">+ {formatCurrency(s.otEarned)} overtime · {overtimeBasis(s.otHours, s.otEarned, monthRule)}</p>
         )}
         {s.taEarned > 0 && (
           <p className="mt-1 text-xs text-brand-100">+ {formatCurrency(s.taEarned)} TA · {s.taBasis}</p>
@@ -139,7 +141,7 @@ export function FieldPay() {
           <p className="mt-0.5 text-lg font-bold tabular-nums text-stone-900">
             {formatOt(s.otHours)} <span className="text-sm font-normal text-stone-400">· {formatCurrency(s.otEarned)}</span>
           </p>
-          <p className="mt-0.5 text-xs text-stone-500">{overtimeRuleText(overtime)}, worked out from your times.</p>
+          <p className="mt-0.5 text-xs text-stone-500">{overtimeRuleText(monthRule)}, worked out from your times.</p>
         </div>
       </div>
       {lastSalary && (
