@@ -1,4 +1,5 @@
 import { PAGE_H, PAGE_W, imagesLoaded } from './printKit'
+import { photosOf, type PhotoCache } from './pdfImages'
 import { textLayer } from './pdfText'
 import { vectorLayer } from './pdfVector'
 
@@ -6,9 +7,9 @@ import { vectorLayer } from './pdfVector'
  * The document's A4 pages, as laid out on screen, made into a PDF file in the
  * browser, as vector as the browser's own print: boxes, borders and drawings
  * become paths (pdfVector.ts) and text real text (pdfText.ts), so they stay
- * sharp at any zoom and the text can be selected. What cannot be redrawn, such
- * as photos, stays in a picture of the page, taken by the browser itself and
- * placed under the rest. The libraries load only when a PDF is made.
+ * sharp at any zoom and the text can be selected. Photos go in as their own
+ * files (pdfImages.ts). What cannot be redrawn stays in a picture of the page,
+ * taken by the browser itself and placed under the rest. The libraries load only when a PDF is made.
  */
 export async function pagesToPdf(sheet: HTMLElement, fileName: string, onPage?: (done: number, total: number) => void): Promise<File> {
   const [{ domToJpeg }, { jsPDF }] = await Promise.all([import('modern-screenshot'), import('jspdf')])
@@ -34,10 +35,11 @@ async function drawPages(
   onPage?: (done: number, total: number) => void,
 ): Promise<File> {
   const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true })
+  const photos: PhotoCache = new Map()
   for (const [i, page] of pages.entries()) {
     onPage?.(i, pages.length)
     const text = await textLayer(page, PAGE_W, PAGE_H, 210, 297)
-    const shapes = vectorLayer(page, PAGE_W, PAGE_H, 210, 297, text.kept)
+    const shapes = vectorLayer(page, PAGE_W, PAGE_H, 210, 297, text.kept, await photosOf(page, photos))
     // The picture is taken without the text and shapes drawn over it; a page with
     // nothing else on it needs no picture at all.
     let jpeg: string | null = null
@@ -48,9 +50,9 @@ async function drawPages(
         jpeg = await domToJpeg(page, {
           width: PAGE_W,
           height: PAGE_H,
-          // Twice the screen size: sharp on a phone and when printed, a few hundred KB a page.
-          scale: 2,
-          quality: 0.85,
+          // Three times the screen size, close to 300 dots an inch: sharp when printed.
+          scale: 3,
+          quality: 0.92,
           backgroundColor: '#ffffff',
           // The page's on-screen shadow and gap are not part of the paper.
           style: { margin: '0', boxShadow: 'none' },

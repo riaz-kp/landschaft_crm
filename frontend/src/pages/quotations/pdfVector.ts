@@ -1,13 +1,15 @@
 import type { jsPDF as JsPDF } from 'jspdf'
+import type { Photo } from './pdfImages'
 
 /**
  * The page's boxes and drawings as vector shapes, like the browser's own
  * print-to-PDF: background colours, borders and rounded corners are drawn as
  * paths, and inline SVG (the logo, icons, the contour lines) is converted to
- * PDF paths by svg2pdf. They stay sharp at any zoom.
+ * PDF paths by svg2pdf. They stay sharp at any zoom. Photos are placed as files
+ * of their own (pdfImages.ts), with all the detail they have.
  *
  * Anything that cannot be redrawn faithfully stays in the page's picture:
- * photos, gradients, shadows, transforms, generated content, text the text
+ * photos that cannot be read, gradients, shadows, transforms, generated content, text the text
  * layer keeps. Such a thing also keeps whatever it sits on in the picture, and
  * nothing it overlaps that is painted before it is drawn over it, so the
  * vector shapes never cover what the picture shows. When nothing is left for
@@ -189,11 +191,31 @@ type Box = {
   rings: { colour: Rgba; width: number }[]
 }
 
-type Item = { kind: 'box'; box: Box; opacity: number; clips: { rect: Rect; corners: Corners }[] }
-  | { kind: 'svg'; svg: SVGSVGElement; rect: DOMRect; opacity: number; clips: { rect: Rect; corners: Corners }[] }
+type Clip = { rect: Rect; corners: Corners }
+type Item = { kind: 'box'; box: Box; opacity: number; clips: Clip[] }
+  | { kind: 'svg'; svg: SVGSVGElement; rect: DOMRect; opacity: number; clips: Clip[] }
+  | { kind: 'photo'; img: HTMLElement; photo: Photo; rect: Rect; opacity: number; clips: Clip[] }
+
+/** Where a photo lands in its box, by its object-fit and object-position; it may stick out, to be cut off. */
+function fitted(box: Rect, photo: Photo, style: CSSStyleDeclaration): Rect {
+  const w = box.right - box.left
+  const h = box.bottom - box.top
+  const fills = [w / photo.width, h / photo.height]
+  const scale = style.objectFit === 'cover' ? Math.max(...fills)
+    : style.objectFit === 'contain' ? Math.min(...fills)
+    : null
+  if (scale === null) return box
+  const width = photo.width * scale
+  const height = photo.height * scale
+  const [px = '50%', py = '50%'] = style.objectPosition.split(/\s+/)
+  const offset = (v: string, room: number) => v.endsWith('%') ? (parseFloat(v) / 100) * room : parseFloat(v) || 0
+  const left = box.left + offset(px, w - width)
+  const top = box.top + offset(py, h - height)
+  return { left, top, right: left + width, bottom: top + height }
+}
 
 /** The page's boxes and drawings that can be redrawn as vector shapes; the page must be at its printed size. */
-export function vectorLayer(page: HTMLElement, pageW: number, pageH: number, pdfW: number, pdfH: number, keptText: Element[]): VectorLayer {
+export function vectorLayer(page: HTMLElement, pageW: number, pageH: number, pdfW: number, pdfH: number, keptText: Element[], photos: Map<Element, Photo>): VectorLayer {
   const origin = page.getBoundingClientRect()
   const sx = pdfW / pageW
   const sy = pdfH / pageH
@@ -219,7 +241,8 @@ export function vectorLayer(page: HTMLElement, pageW: number, pageH: number, pdf
       if (!convertible(el)) rasterTree(el)
       continue
     }
-    if (RASTER_TAGS.has(el.tagName)) { rasterTree(el); continue }
+    const placed = photos.has(el) && ['fill', 'cover', 'contain'].includes(style.objectFit)
+    if (RASTER_TAGS.has(el.tagName) && !placed) { rasterTree(el); continue }
     if ((el !== page && style.transform !== 'none') || style.filter !== 'none' || style.mixBlendMode !== 'normal'
       || style.clipPath !== 'none' || (style.maskImage && style.maskImage !== 'none') || style.zIndex !== 'auto') {
       rasterTree(el)
@@ -252,7 +275,8 @@ export function vectorLayer(page: HTMLElement, pageW: number, pageH: number, pdf
     const bordered = widths.some((w, i) => w > 0 && colours[i][3] > 0 && sides[i] !== 'none' && sides[i] !== 'hidden')
     const { rings } = shadowsOf(style.boxShadow)
     if (bg[3] <= 0 && !bordered && !rings.length) {
-      if (raster.has(el) && (style.backgroundImage !== 'none' || style.boxShadow !== 'none' || RASTER_TAGS.has(el.tagName))) painted.add(el)
+      if (photos.has(el)) painted.add(el)
+      else if (raster.has(el) && (style.backgroundImage !== 'none' || style.boxShadow !== 'none' || RASTER_TAGS.has(el.tagName))) painted.add(el)
       continue
     }
     painted.add(el)
@@ -329,6 +353,17 @@ export function vectorLayer(page: HTMLElement, pageW: number, pageH: number, pdf
     } else {
       const box = boxes.get(el)
       if (box) items.push({ kind: 'box', box, opacity, clips: clipsOf(el, box.rect) })
+      const photo = photos.get(el)
+      if (photo && el instanceof HTMLElement) {
+        // The photo fills the box inside its border and padding, rounded like it.
+        const style = styleOf(el)
+        const r = el.getBoundingClientRect()
+        const edges = SIDES.map((s) => (parseFloat(style[`border${s}Width`]) || 0) + (parseFloat(style[`padding${s}`]) || 0)) as Box['widths']
+        const inner = { left: r.left + edges[3], top: r.top + edges[0], right: r.right - edges[1], bottom: r.bottom - edges[2] }
+        if (inner.right <= inner.left || inner.bottom <= inner.top) continue
+        const own = { rect: inner, corners: insetCorners(cornersOf(style, r.width, r.height), edges) }
+        items.push({ kind: 'photo', img: el, photo, rect: fitted(inner, photo, style), opacity, clips: [...clipsOf(el, inner), own] })
+      }
     }
   }
 
@@ -341,10 +376,11 @@ export function vectorLayer(page: HTMLElement, pageW: number, pageH: number, pdf
     pictured,
     hide() {
       for (const item of items) {
-        const el = item.kind === 'svg' ? item.svg : item.box.el
+        const el = item.kind === 'svg' ? item.svg : item.kind === 'photo' ? item.img : item.box.el
         if (!(el instanceof HTMLElement || el instanceof SVGElement)) continue
-        saved.set(el, el.getAttribute('style'))
-        if (item.kind === 'svg') {
+        // A photo with a border is here twice; what it had first is what it gets back.
+        if (!saved.has(el)) saved.set(el, el.getAttribute('style'))
+        if (item.kind !== 'box') {
           el.style.setProperty('visibility', 'hidden', 'important')
         } else {
           el.style.setProperty('background-color', 'transparent', 'important')
@@ -479,6 +515,10 @@ export function vectorLayer(page: HTMLElement, pageW: number, pageH: number, pdf
           }
           if (item.kind === 'box') {
             drawBox(item.box, item.opacity)
+          } else if (item.kind === 'photo') {
+            const { photo, rect: r } = item
+            setOpacity(item.opacity)
+            pdf.addImage(photo.data, photo.format, X(r.left), Y(r.top), (r.right - r.left) * sx, (r.bottom - r.top) * sy, photo.key, 'FAST')
           } else {
             const copy = standalone(item.svg, item.rect, item.opacity)
             host.append(copy)
