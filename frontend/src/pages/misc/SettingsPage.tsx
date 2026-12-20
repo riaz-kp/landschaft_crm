@@ -107,8 +107,9 @@ export function SettingsPage() {
     setSaved(true)
   }
 
-  const { holidays: _a, workerSkills: _c, ...draftRest } = draft
-  const { holidays: _b, workerSkills: _d, ...storedRest } = db.settings
+  // Past overtime rules are written as the settings are saved, not edited here.
+  const { holidays: _a, workerSkills: _c, otPast: _e, ...draftRest } = draft
+  const { holidays: _b, workerSkills: _d, otPast: otPast = [], ...storedRest } = db.settings
   const dirty = JSON.stringify(draftRest) !== JSON.stringify(storedRest)
 
   return (
@@ -216,8 +217,18 @@ export function SettingsPage() {
           ) : (
             <p className="rounded-xl bg-stone-50 px-3 py-2.5 text-sm text-stone-600">
               {overtimeRuleText(otRule)}. Someone who works {formatTime(crewHours.start)} to 07:30 PM gets {formatOt(otExample)} of overtime, {formatCurrency(overtimePay(otExample, otRule))}.
-              A change here applies to past days too, wherever overtime was not set by hand.
+              A change counts from the day you save it. Earlier days keep the hours and rate they had.
             </p>
+          )}
+          {otPast.length > 0 && (
+            <div>
+              <p className="label mb-2">Earlier rules</p>
+              <ul className="space-y-1 text-sm text-stone-600">
+                {[...otPast].reverse().map((p) => (
+                  <li key={p.until}>Up to {formatDateLong(p.until)}: {overtimeRuleText(p)}</li>
+                ))}
+              </ul>
+            </div>
           )}
         </div>
       </Section>}

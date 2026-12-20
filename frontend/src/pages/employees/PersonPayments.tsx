@@ -4,7 +4,7 @@ import { useDb } from '../../state/useDb'
 import { useSession } from '../../state/session'
 import { formatCurrency, formatDate, today } from '../../domain/format'
 import { daysOfMonth, indexRegister, indexWorkerReports, isOffDay, resolveDay, totalsFor } from '../../domain/attendance'
-import { earnsOvertime, formatOt, overtimePay, overtimeRule, overtimeRuleText } from '../../domain/overtime'
+import { earnsOvertime, overtimeBasis, overtimeRule, overtimeRuleText } from '../../domain/overtime'
 import { PAY_TONE, paySummary, type PaySummary } from '../../domain/pay'
 import { taEarned, taRuleText } from '../../domain/ta'
 import type { ID, PayRecord, PayType, PersonKind } from '../../domain/types'
@@ -30,7 +30,7 @@ export function useMonthPay(kind: PersonKind, personId: ID, month: string, rate:
     db.settings.holidays,
   )
   const worked = totals.days
-  const ot = earnsOvertime(kind, personId, overtime) ? { hours: totals.ot, amount: overtimePay(totals.ot, overtime) } : undefined
+  const ot = earnsOvertime(kind, personId, overtime) ? { hours: totals.ot, amount: totals.otPay } : undefined
   const workingDays = days.filter((d) => !isOffDay(d, db.settings.holidays)).length
   const records = db.payRecords.filter((r) => r.kind === kind && r.personId === personId)
   // TA from the km on this month's daily reports: the workers' rows, and the foreman's own line.
@@ -62,6 +62,8 @@ export function PersonPayments({
     .filter((r) => r.kind === kind && r.personId === personId)
     .sort((a, b) => b.date.localeCompare(a.date))
   const overtime = overtimeRule(db)
+  // The rule at the end of the month shown: a past month keeps its own.
+  const monthRule = overtime.on(daysOfMonth(month).at(-1)!)
   const paysOt = earnsOvertime(kind, personId, overtime)
   const tiles = 5 + Number(db.settings.taEnabled) + Number(paysOt)
   const payer = (id: ID) => db.employees.find((e) => e.id === id)?.name ?? '—'
@@ -83,7 +85,7 @@ export function PersonPayments({
         <StatTile label="Days Worked" value={s.daysWorked} sub={`of ${s.workingDays} working days`} icon="calendar" />
         <StatTile label={month === today().slice(0, 7) ? 'Earned So Far' : 'Earned'} value={formatCurrency(s.earned)} tone="green" icon="rupee" sub={s.basis} />
         {paysOt && (
-          <StatTile label="Overtime" value={formatCurrency(s.otEarned)} tone={s.otEarned ? 'blue' : 'stone'} icon="clock" sub={s.otHours ? `${formatOt(s.otHours)} × ${formatCurrency(overtime.ratePerHour)} an hour` : overtimeRuleText(overtime)} />
+          <StatTile label="Overtime" value={formatCurrency(s.otEarned)} tone={s.otEarned ? 'blue' : 'stone'} icon="clock" sub={s.otHours ? overtimeBasis(s.otHours, s.otEarned, monthRule) : overtimeRuleText(monthRule)} />
         )}
         {db.settings.taEnabled && (
           <StatTile label="TA Earned" value={formatCurrency(s.taEarned)} tone={s.taEarned ? 'blue' : 'stone'} icon="map" sub={s.taBasis ?? `No travel past ${db.settings.taFreeKm} km recorded`} />

@@ -89,6 +89,7 @@ function ManualTimesCard({ className }: { className: string }) {
   const checkOut = working ? entry?.checkOut ?? '' : ''
   const overtime = overtimeRule(db)
   const ot = entry ? entryOvertime(entry, overtime) : 0
+  const rule = overtime.on(entry?.date ?? today())
   const backwards = Boolean(checkIn && checkOut && checkOut <= checkIn)
 
   let note: React.ReactNode
@@ -111,8 +112,8 @@ function ManualTimesCard({ className }: { className: string }) {
       </div>
       {ot > 0 && !backwards && (
         <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900">
-          <span><strong className="font-semibold">{formatOt(ot)} overtime</strong> <span className="text-sky-700">· outside {formatTime(overtime.start)} – {formatTime(overtime.end)}</span></span>
-          <strong className="shrink-0 whitespace-nowrap tabular-nums">+{formatCurrency(overtimePay(ot, overtime))}</strong>
+          <span><strong className="font-semibold">{formatOt(ot)} overtime</strong> <span className="text-sky-700">· outside {formatTime(rule.start)} – {formatTime(rule.end)}</span></span>
+          <strong className="shrink-0 whitespace-nowrap tabular-nums">+{formatCurrency(overtimePay(ot, rule))}</strong>
         </p>
       )}
       {!(byOffice && !working) && (

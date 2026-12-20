@@ -121,7 +121,7 @@ export function ReportReview() {
               </dd>
             </div>
             <p className="text-xs text-stone-400">
-              Time before {formatTime(overtime.start)} or after {formatTime(overtime.end)}.
+              Time before {formatTime(overtime.on(report.date).start)} or after {formatTime(overtime.on(report.date).end)}.
             </p>
 
             {report.submittedAt && (

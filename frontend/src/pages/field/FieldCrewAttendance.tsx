@@ -125,7 +125,7 @@ export function FieldCrewAttendance() {
         )}
       </div>
       <p className="mt-4 text-center text-xs text-stone-400">
-        Taken from the daily reports and the office register. Time before {formatTime(overtime.start)} or after {formatTime(overtime.end)} counts as OT by itself. Tell your Execution PM if a day looks wrong.
+        Taken from the daily reports and the office register. Time before {formatTime(overtime.on(date).start)} or after {formatTime(overtime.on(date).end)} counts as OT by itself. Tell your Execution PM if a day looks wrong.
       </p>
     </div>
   )

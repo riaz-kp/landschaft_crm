@@ -1144,6 +1144,11 @@ export interface Settings {
   crewHours: WorkHours
   /** Paid for each hour of the crew's overtime, on top of their wage or salary. */
   otRatePerHour: number
+  /**
+   * The crew's hours and overtime rate before each change, oldest first. A day
+   * up to `until` keeps that rule, so a change never alters past overtime.
+   */
+  otPast?: PastOvertimeRule[]
   /** Company details and default wording for BOQ and quotation documents. */
   documents: DocumentSettings
 }
@@ -1156,6 +1161,12 @@ export interface PaymentSlab {
   label: string
   percent: number
   dueAt: SlabDue
+}
+
+/** A crew day and overtime rate that applied up to and including `until`. */
+export interface PastOvertimeRule extends WorkHours {
+  until: string
+  ratePerHour: number
 }
 
 export interface WorkHours {

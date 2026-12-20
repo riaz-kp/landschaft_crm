@@ -24,6 +24,8 @@ export interface ResolvedDay {
    * times or set by hand. Absent for office staff, whose overtime is only ever by hand.
    */
   otSource?: 'auto' | 'set'
+  /** What the overtime is worth at the rate of that day, unrounded. Site workers and foremen only. */
+  otPay?: number
   /** "report" when the day comes from a foreman's daily report rather than the register. */
   source: 'register' | 'report'
   /** Projects the worker was reported at that day. */
@@ -66,10 +68,12 @@ export function resolveDay(
   const reports = workerReports.get(personId)?.get(date) ?? []
   const projectIds = reports.map((r) => r.projectId)
   const marked = register.get(registerKey(kind, personId, date))
+  const payFor = (hours: number) => (crew && hours ? hours * overtime.on(date).ratePerHour : undefined)
   if (marked) {
+    const otHours = (crew ? entryOvertime(marked, overtime) : marked.otHours) || undefined
     return {
       status: marked.status, checkIn: marked.checkIn, checkOut: marked.checkOut,
-      otHours: (crew ? entryOvertime(marked, overtime) : marked.otHours) || undefined,
+      otHours, otPay: payFor(otHours ?? 0),
       otSource: crew ? (marked.otHours === undefined ? 'auto' : 'set') : undefined,
       source: 'register', projectIds,
     }
@@ -77,11 +81,12 @@ export function resolveDay(
   if (reports.length === 0) return undefined
   // On two sites in a day, the day runs from the first start to the last finish.
   const times = reports.map((r) => spanOn(r, personId))
+  const otHours = (crew && overtimeMinutes(times, overtime.on(date)) / 60) || undefined
   return {
     status: 'Present',
     checkIn: times.map((t) => t.from).filter(Boolean).sort()[0] ?? '',
     checkOut: times.map((t) => t.to).filter(Boolean).sort().at(-1) ?? '',
-    otHours: (crew && overtimeMinutes(times, overtime) / 60) || undefined,
+    otHours, otPay: payFor(otHours ?? 0),
     otSource: crew ? 'auto' : undefined,
     source: 'report',
     projectIds,
@@ -94,6 +99,8 @@ export interface AttendanceTotals {
   leave: number
   absent: number
   ot: number
+  /** What that overtime is worth in rupees, each day at its own rate. */
+  otPay: number
   /** Present days plus half days counted as halves. */
   days: number
   /** Days worked on a Sunday or holiday. */
@@ -102,7 +109,7 @@ export interface AttendanceTotals {
 }
 
 export function totalsFor(days: { date: string; day?: ResolvedDay }[], holidays: string[]): AttendanceTotals {
-  const t: AttendanceTotals = { present: 0, half: 0, leave: 0, absent: 0, ot: 0, days: 0, offDayWork: 0, minutes: 0 }
+  const t: AttendanceTotals = { present: 0, half: 0, leave: 0, absent: 0, ot: 0, otPay: 0, days: 0, offDayWork: 0, minutes: 0 }
   for (const { date, day } of days) {
     if (!day) continue
     if (day.status === 'Present') t.present += 1
@@ -110,10 +117,12 @@ export function totalsFor(days: { date: string; day?: ResolvedDay }[], holidays:
     if (day.status === 'Leave') t.leave += 1
     if (day.status === 'Absent') t.absent += 1
     t.ot += day.otHours ?? 0
+    t.otPay += day.otPay ?? 0
     if ((day.status === 'Present' || day.status === 'Half Day') && isOffDay(date, holidays)) t.offDayWork += 1
     if (day.checkIn && day.checkOut) t.minutes += minutesBetween(day.checkIn, day.checkOut)
   }
   t.days = t.present + t.half / 2
+  t.otPay = Math.round(t.otPay)
   return t
 }
 
