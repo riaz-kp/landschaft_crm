@@ -95,6 +95,7 @@ const THUMB = 'h-[38px] w-[38px] max-w-none shrink-0 rounded-[8px]'
 /** A hardscape item set out with its specification has room for a bigger photo of the stone. */
 const THUMB_LARGE = 'h-[60px] w-[60px] max-w-none shrink-0 rounded-[8px]'
 
+/** A plant photo, asked for at 320 px: about 800 dots an inch at its printed size, so it stays sharp when zoomed. */
 function Thumb({ src, alt }: { src?: string; alt: string }) {
   if (!src) {
     return <span className={`flex items-center justify-center ${THUMB}`} style={{ background: '#eef1ea', color: SAGE }}><Icon name="leaf" className="h-4 w-4" /></span>
@@ -530,7 +531,7 @@ function PlantRow({ line, serial, cols, priced }: { line: PlantLine; serial: num
       className="border-b py-[3px]" style={{ minHeight: 44 }}
       cells={[
         { w: cols[0], node: <span className="text-[11px] tabular-nums" style={{ color: SAGE }}>{serial}</span> },
-        { w: cols[1], node: <Thumb src={plantThumb(line.image, 140)} alt={line.name} /> },
+        { w: cols[1], node: <Thumb src={plantThumb(line.image, 320)} alt={line.name} /> },
         {
           w: cols[2],
           node: (

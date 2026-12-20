@@ -9,7 +9,8 @@ import type { jsPDF as JsPDF } from 'jspdf'
  * same font file, so lines, wrapping and alignment are the browser's own. Text
  * this cannot reproduce faithfully stays in the picture: other fonts (e.g.
  * Malayalam), characters a font lacks, generated text (::before, list
- * markers), SVG text and text cut off with an ellipsis or a line clamp.
+ * markers), SVG text and text cut off by a line clamp. A line cut off with an
+ * ellipsis is cut at the same character, with the ellipsis drawn after it.
  */
 
 /** The font files under /pdf-fonts, by family as the page names it. */
@@ -38,7 +39,7 @@ export type TextLayer = {
   hide(): void
   /** Puts the page back as it was. */
   restore(): void
-  /** Elements whose text stays in the picture (generated, clipped or in a font the PDF lacks). */
+  /** Elements whose text stays in the picture (generated, clamped or in a font the PDF lacks). */
   kept: Element[]
 }
 
@@ -116,10 +117,21 @@ function hasGeneratedText(el: Element): boolean {
   return style.display === 'list-item' && style.listStyleType !== 'none'
 }
 
-/** Whether the element's own text may be cut short on screen. */
-function isClipped(el: Element, style: CSSStyleDeclaration): boolean {
-  if (style.webkitLineClamp && style.webkitLineClamp !== 'none') return true
-  return style.textOverflow === 'ellipsis' && el.scrollWidth > el.clientWidth + 1
+/** Whether the element's text is cut short after a number of lines. */
+function isClamped(el: Element, page: HTMLElement): boolean {
+  for (let node: Element | null = el; node && node !== page; node = node.parentElement) {
+    const { webkitLineClamp: clamp } = getComputedStyle(node)
+    if (clamp && clamp !== 'none') return true
+  }
+  return false
+}
+
+/** The line this text is on, when it is too long for its box and ends in an ellipsis there. */
+function cutLine(el: Element, page: HTMLElement): HTMLElement | null {
+  for (let node: Element | null = el; node && node !== page; node = node.parentElement) {
+    if (node instanceof HTMLElement && node.scrollWidth > node.clientWidth && getComputedStyle(node).textOverflow === 'ellipsis') return node
+  }
+  return null
 }
 
 /** The element's own opacity times its ancestors' up to the page. */
@@ -163,12 +175,24 @@ export async function textLayer(page: HTMLElement, pageW: number, pageH: number,
     const style = getComputedStyle(el)
     const font = fontFor(style)
     const supported = (owners.get(el) ?? []).every((node) => SUPPORTED.test(node.data))
-    if (!font || !supported || keep.has(el) || style.visibility !== 'visible' || isClipped(el, style)) keep.add(el)
+    if (!font || !supported || keep.has(el) || style.visibility !== 'visible' || isClamped(el, page)) keep.add(el)
     else wanted.set(el, { style, font })
   }
 
+  // Lines that end in an ellipsis, with all the elements whose text is on them.
+  const lines = new Map<HTMLElement, { owners: Element[]; style: CSSStyleDeclaration; font: string | null }>()
+  for (const el of owners.keys()) {
+    const line = cutLine(el, page)
+    if (!line) continue
+    const found = lines.get(line)
+    if (found) { found.owners.push(el); continue }
+    const style = getComputedStyle(line)
+    lines.set(line, { owners: [el], style, font: fontFor(style) })
+  }
+
   const fonts = new Map<string, string>()
-  await Promise.all([...new Set([...wanted.values()].map((w) => w.font))].map(async (font) => {
+  const needed = [...wanted.values(), ...lines.values()].map((w) => w.font).filter((font) => font !== null)
+  await Promise.all([...new Set(needed)].map(async (font) => {
     const data = await loadFont(font)
     if (data) fonts.set(font, data)
   }))
@@ -198,8 +222,44 @@ export async function textLayer(page: HTMLElement, pageW: number, pageH: number,
   const ops: Op[] = []
   const drawn: HTMLElement[] = []
   const range = document.createRange()
+
+  // Where each of those lines is cut: at the first character that leaves no room for the ellipsis.
+  const cuts = new Map<Element, number>()
+  for (const [line, { owners: parts, style, font }] of lines) {
+    // A line is drawn whole or stays in the picture whole.
+    if (!font || !fonts.has(font) || parts.some((el) => !fonts.has(wanted.get(el)?.font ?? ''))) {
+      for (const el of parts) { keep.add(el); wanted.delete(el) }
+      continue
+    }
+    const probe = document.createElement('span')
+    probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap;'
+    probe.textContent = '…'
+    line.append(probe)
+    const width = probe.getBoundingClientRect().width
+    probe.remove()
+    const edge = line.getBoundingClientRect().right - (parseFloat(style.borderRightWidth) || 0) - (parseFloat(style.paddingRight) || 0)
+    let cut: DOMRect | null = null
+    for (const node of parts.flatMap((el) => owners.get(el) ?? [])) {
+      for (let i = 0; i < node.data.length; i++) {
+        range.setStart(node, i)
+        range.setEnd(node, i + 1)
+        const rect = range.getBoundingClientRect()
+        if (rect.right > edge - width + 0.05 && (!cut || rect.left < cut.left)) cut = rect
+      }
+    }
+    if (!cut) continue
+    for (const el of parts) cuts.set(el, cut.left)
+    const [r, g, b, alpha] = rgba(style.color)
+    ops.push({
+      text: '…', font, size: parseFloat(style.fontSize) * ptPerPx, charSpace: 0, rgb: [r, g, b], opacity: alpha * opacityOf(line, page), cell: false,
+      x: (cut.left - box.left) * sx, y: (cut.top - box.top + baselineOf(line, style, font)) * sy, width: width * sx,
+    })
+    drawn.push(line)
+  }
+
   for (const [el, { style, font }] of wanted) {
     if (!fonts.has(font)) { keep.add(el); continue }
+    const cut = cuts.get(el) ?? Infinity
     const [r, g, b, alpha] = rgba(style.color)
     const opacity = alpha * opacityOf(el, page)
     if (opacity <= 0.01) continue
@@ -209,7 +269,7 @@ export async function textLayer(page: HTMLElement, pageW: number, pageH: number,
     const baseline = baselineOf(el, style, font)
     const base = { font, size: sizePx * ptPerPx, charSpace: spacingPx * sx, rgb: [r, g, b] as [number, number, number], opacity }
     const add = (text: string, rect: DOMRect, cell = false) => {
-      if (!rect.width || rect.right < box.left || rect.left > box.right || rect.bottom < box.top || rect.top > box.bottom) return
+      if (!rect.width || rect.right > cut + 0.05 || rect.right < box.left || rect.left > box.right || rect.bottom < box.top || rect.top > box.bottom) return
       ops.push({ ...base, text, x: (rect.left - box.left) * sx, y: (rect.top - box.top + baseline) * sy, width: rect.width * sx, cell })
     }
     for (const node of owners.get(el) ?? []) {
@@ -220,7 +280,7 @@ export async function textLayer(page: HTMLElement, pageW: number, pageH: number,
         range.setEnd(node, end)
         const rects = range.getClientRects()
         // Tabular figures and words split over lines are placed a character at a time.
-        if (rects.length === 1 && !(tabular && /\d/.test(word[0]))) {
+        if (rects.length === 1 && rects[0].right <= cut + 0.05 && !(tabular && /\d/.test(word[0]))) {
           add(transform(word[0], style.textTransform), rects[0])
         } else {
           for (let i = start; i < end; i++) {
