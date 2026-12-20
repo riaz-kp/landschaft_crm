@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useDb } from '../../state/useDb'
 import { useSession } from '../../state/session'
 import { formatDate, formatDateLong, formatDuration, formatTime, minutesBetween, today } from '../../domain/format'
+import { formatOt, overtimeRule, reportOvertime } from '../../domain/overtime'
 import { SiteName, StatusBadge } from '../../components/ui'
 import { Icon } from '../../components/Icon'
 import { PhotoGrid } from '../../components/PhotoGrid'
@@ -137,6 +138,7 @@ export function FieldReportView() {
 
   if (!report) return <p className="text-sm text-stone-500">Report not found.</p>
 
+  const overtime = overtimeRule(db)
   const present = report.attendance.filter((a) => a.present)
   const workerName = (id: string) => crewName(id, db.workers, db.employees)
   const reviewer = db.employees.find((e) => e.id === report.reviewedBy)?.name
@@ -172,7 +174,7 @@ export function FieldReportView() {
         <p className="text-sm text-stone-800">
           {formatTime(report.startTime)} – {formatTime(report.endTime)}
           <span className="ml-2 font-semibold">{formatDuration(minutesBetween(report.startTime, report.endTime))}</span>
-          {report.otHours > 0 && <span className="ml-2 text-sky-700">+ {report.otHours}h OT</span>}
+          {reportOvertime(report, overtime) > 0 && <span className="ml-2 text-sky-700">{formatOt(reportOvertime(report, overtime))} OT</span>}
         </p>
       </FieldCard>
 
@@ -184,7 +186,10 @@ export function FieldReportView() {
               {db.workers.some((w) => w.id === a.workerId)
                 ? <Link to={`/field/workers/${a.workerId}`} className="font-medium text-stone-800 hover:text-brand-700">{workerName(a.workerId)}</Link>
                 : <span className="font-medium text-stone-800">{workerName(a.workerId)} <span className="text-xs font-normal text-stone-400">· Foreman</span></span>}
-              <span className="tabular-nums text-stone-500">{formatTime(a.checkIn || report.startTime)} – {formatTime(a.checkOut || report.endTime)}</span>
+              <span className="text-right tabular-nums text-stone-500">
+                {formatTime(a.checkIn || report.startTime)} – {formatTime(a.checkOut || report.endTime)}
+                {reportOvertime(report, overtime, a.workerId) > 0 && <span className="block text-xs font-semibold text-sky-700">{formatOt(reportOvertime(report, overtime, a.workerId))} OT</span>}
+              </span>
             </li>
           ))}
         </ul>

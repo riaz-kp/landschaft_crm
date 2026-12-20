@@ -6,6 +6,7 @@ import { addDays, formatDateLong, formatTime, today } from '../../domain/format'
 import {
   STATUS_CELL, STATUS_CODE, daysOfMonth, indexRegister, indexWorkerReports, isOffDay, resolveDay, totalsFor,
 } from '../../domain/attendance'
+import { formatOt, overtimeRule } from '../../domain/overtime'
 import { crewOf } from '../../domain/workers'
 import { Avatar, SiteName } from '../../components/ui'
 import { Icon } from '../../components/Icon'
@@ -26,18 +27,19 @@ export function FieldCrewAttendance() {
   const workerReports = useMemo(() => indexWorkerReports(db.reports), [db.reports])
   const crew = useMemo(() => crewOf(db.reports, user.id, today()), [db.reports, user.id])
   const holidays = db.settings.holidays
+  const overtime = overtimeRule(db)
   const month = date.slice(0, 7)
   const monthSoFar = daysOfMonth(month).filter((d) => d <= today())
 
   const rows = crew
     .map((c) => {
       const worker = db.workers.find((w) => w.id === c.workerId)
-      const day = resolveDay('worker', c.workerId, date, register, workerReports)
-      const monthDays = totalsFor(
-        monthSoFar.map((d) => ({ date: d, day: resolveDay('worker', c.workerId, d, register, workerReports) })),
+      const day = resolveDay('worker', c.workerId, date, register, workerReports, overtime)
+      const monthTotals = totalsFor(
+        monthSoFar.map((d) => ({ date: d, day: resolveDay('worker', c.workerId, d, register, workerReports, overtime) })),
         holidays,
-      ).days
-      return { workerId: c.workerId, worker, day, monthDays }
+      )
+      return { workerId: c.workerId, worker, day, monthDays: monthTotals.days, monthOt: monthTotals.ot }
     })
     // On site first, then everyone else, each A–Z.
     .sort((a, b) => Number(Boolean(b.day)) - Number(Boolean(a.day)) || (a.worker?.name ?? '').localeCompare(b.worker?.name ?? ''))
@@ -83,7 +85,7 @@ export function FieldCrewAttendance() {
       {off && <p className="mt-3 rounded-xl bg-stone-100 px-3 py-2 text-center text-xs text-stone-600">{new Date(date + 'T00:00:00').getDay() === 0 ? 'Sunday' : 'Holiday'} — an off day.</p>}
 
       <div className="mt-4 space-y-2">
-        {rows.map(({ workerId, worker, day, monthDays }) => (
+        {rows.map(({ workerId, worker, day, monthDays, monthOt }) => (
           <FieldCard key={workerId} onClick={() => navigate(`/field/workers/${workerId}`)} className="py-3">
             <div className="flex items-center gap-3">
               <Avatar name={worker?.name ?? '?'} src={worker?.photo} />
@@ -105,7 +107,7 @@ export function FieldCrewAttendance() {
                   <Icon name="clock" className="h-3.5 w-3.5" /> {formatTime(day.checkIn)} – {day.checkOut ? formatTime(day.checkOut) : '…'}
                 </span>
               )}
-              {day?.otHours ? <span className="font-semibold text-sky-700">+{day.otHours}h OT</span> : null}
+              {day?.otHours ? <span className="font-semibold text-sky-700">+{formatOt(day.otHours)} OT</span> : null}
               {day && day.projectIds.length > 0 && (
                 <span className="flex min-w-0 items-center gap-1">
                   <Icon name="pin" className="h-3.5 w-3.5 shrink-0" />
@@ -113,7 +115,7 @@ export function FieldCrewAttendance() {
                 </span>
               )}
               <span className="ml-auto tabular-nums">
-                <strong className="text-stone-800">{monthDays}</strong> day{monthDays === 1 ? '' : 's'} in {new Date(month + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'short' })}
+                <strong className="text-stone-800">{monthDays}</strong> day{monthDays === 1 ? '' : 's'}{monthOt > 0 && <> · <strong className="text-sky-700">{formatOt(monthOt)}</strong> OT</>} in {new Date(month + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'short' })}
               </span>
             </div>
           </FieldCard>
@@ -123,7 +125,7 @@ export function FieldCrewAttendance() {
         )}
       </div>
       <p className="mt-4 text-center text-xs text-stone-400">
-        Taken from the daily reports and the office register. Tell your Execution PM if a day looks wrong.
+        Taken from the daily reports and the office register. Time before {formatTime(overtime.start)} or after {formatTime(overtime.end)} counts as OT by itself. Tell your Execution PM if a day looks wrong.
       </p>
     </div>
   )

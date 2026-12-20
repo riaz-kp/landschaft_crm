@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useDb } from '../../state/useDb'
 import { useSession } from '../../state/session'
 import { addDays, formatDateLong, formatTime, today, whatsappUrl } from '../../domain/format'
+import { indexRegister, indexWorkerReports, resolveDay } from '../../domain/attendance'
+import { formatOt, overtimeRule, reportOvertime } from '../../domain/overtime'
 import { crewOf } from '../../domain/workers'
 import { Avatar, SiteName, StatusBadge } from '../../components/ui'
 import { Icon } from '../../components/Icon'
@@ -99,6 +101,9 @@ export function FieldWorkerView() {
   const worker = db.workers.find((w) => w.id === workerId)
   const record = useMemo(() => crewOf(db.reports, user.id, today()).find((c) => c.workerId === workerId), [db.reports, user.id, workerId])
 
+  const register = useMemo(() => indexRegister(db.attendance), [db.attendance])
+  const workerReports = useMemo(() => indexWorkerReports(db.reports), [db.reports])
+
   if (!worker || !record) {
     return (
       <div className="space-y-4">
@@ -110,7 +115,11 @@ export function FieldWorkerView() {
 
   const month = today().slice(0, 7)
   const monthDays = new Set(record.reports.filter((r) => r.date.startsWith(month)).map((r) => r.date)).size
-  const otHours = record.reports.reduce((s, r) => s + (r.otHours || 0), 0)
+  const overtime = overtimeRule(db)
+  const days = [...new Set(record.reports.map((r) => r.date))]
+  const otOn = (dates: string[]) => dates.reduce((s, d) => s + (resolveDay('worker', worker.id, d, register, workerReports, overtime)?.otHours ?? 0), 0)
+  const otHours = otOn(days)
+  const monthOt = otOn(days.filter((d) => d.startsWith(month)))
   const projectName = (id: string) => db.projects.find((p) => p.id === id)?.name ?? ''
   const months = [...new Set(record.reports.map((r) => r.date.slice(0, 7)))]
   const phone = (worker.phone ?? '').replace(/\s/g, '')
@@ -152,7 +161,7 @@ export function FieldWorkerView() {
         ))}
       </div>
       {otHours > 0 && (
-        <p className="text-center text-xs text-stone-500">{otHours}h overtime recorded on these days</p>
+        <p className="text-center text-xs text-stone-500"><strong className="font-semibold text-sky-700">{formatOt(monthOt)} overtime</strong> this month · {formatOt(otHours)} in all on these days</p>
       )}
 
       {months.map((m) => (
@@ -161,6 +170,7 @@ export function FieldWorkerView() {
           <div className="space-y-2">
             {record.reports.filter((r) => r.date.startsWith(m)).map((r) => {
               const entry = r.attendance.find((a) => a.workerId === worker.id)
+              const ot = reportOvertime(r, overtime, worker.id)
               return (
                 <FieldCard key={r.id} onClick={() => navigate(`/field/works/${r.id}`)}>
                   <div className="flex items-start justify-between gap-3">
@@ -175,7 +185,7 @@ export function FieldWorkerView() {
                       <Icon name="clock" className="h-3.5 w-3.5" />
                       {formatTime(entry?.checkIn || r.startTime)} – {formatTime(entry?.checkOut || r.endTime)}
                     </span>
-                    {r.otHours > 0 && <span className="text-sky-700">+{r.otHours}h OT</span>}
+                    {ot > 0 && <span className="font-semibold text-sky-700">+{formatOt(ot)} OT</span>}
                   </p>
                   {r.workDone.some(Boolean) && (
                     <p className="mt-1.5 line-clamp-2 text-sm text-stone-700">{r.workDone.filter(Boolean).join('; ')}</p>

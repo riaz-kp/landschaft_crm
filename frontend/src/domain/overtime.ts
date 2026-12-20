@@ -1,0 +1,94 @@
+import { formatCurrency, formatDuration, formatTime } from './format'
+import type { AttendanceEntry, DailyWorkReport, Employee, ID, PersonKind, Settings } from './types'
+
+/**
+ * Overtime for the site crew — the execution workers and the foremen. Their
+ * day runs between the crew hours in Settings (8 to 5); any time worked before
+ * or after it is overtime, paid by the hour on top of their wage or salary.
+ * It is worked out from the recorded times, so nobody types it in; the office
+ * can still set a figure by hand for a person's day in the attendance register,
+ * and that one is used.
+ */
+export interface OvertimeRule {
+  start: string
+  end: string
+  ratePerHour: number
+  /** The employees overtime applies to. Every site worker earns it. */
+  foremen: Set<ID>
+}
+
+export function overtimeRule(db: { settings: Settings; employees: Employee[] }): OvertimeRule {
+  const { crewHours, otRatePerHour } = db.settings
+  return {
+    start: crewHours.start, end: crewHours.end, ratePerHour: otRatePerHour,
+    foremen: new Set(db.employees.filter((e) => e.role === 'foreman').map((e) => e.id)),
+  }
+}
+
+/** Site workers and foremen. Office staff keep the overtime marked by hand, which is not paid by the hour. */
+export function earnsOvertime(kind: PersonKind, personId: ID, rule: OvertimeRule): boolean {
+  return kind === 'worker' || rule.foremen.has(personId)
+}
+
+const toMinutes = (hhmm: string) => {
+  const [h, m] = hhmm.split(':').map(Number)
+  return h * 60 + m
+}
+
+type Span = { from?: string; to?: string }
+
+/** Minutes worked outside the crew's day. Spans that overlap, such as two reports for one day, count once. */
+export function overtimeMinutes(spans: Span[], rule: Pick<OvertimeRule, 'start' | 'end'>): number {
+  const dayStart = toMinutes(rule.start)
+  const dayEnd = toMinutes(rule.end)
+  const sorted = spans
+    .flatMap(({ from, to }) => (from && to ? [[toMinutes(from), toMinutes(to)]] : []))
+    .filter(([from, to]) => to > from)
+    .sort((a, b) => a[0] - b[0])
+  let total = 0
+  let counted = 0
+  for (const [from, to] of sorted) {
+    const start = Math.max(from, counted)
+    if (to <= start) continue
+    total += Math.max(0, Math.min(to, dayStart) - start) + Math.max(0, to - Math.max(start, dayEnd))
+    counted = to
+  }
+  return total
+}
+
+/** The times one person worked on a report: their own where the foreman set them, else the report's. */
+export function spanOn(report: DailyWorkReport, personId?: ID): Span {
+  const entry = personId ? report.attendance.find((a) => a.workerId === personId) : undefined
+  return { from: entry?.checkIn || report.startTime, to: entry?.checkOut || report.endTime }
+}
+
+/** Overtime hours on one report: the crew's, from the work timing, or one person's. */
+export function reportOvertime(report: DailyWorkReport, rule: OvertimeRule, personId?: ID): number {
+  return overtimeMinutes([spanOn(report, personId)], rule) / 60
+}
+
+/** Overtime hours on a register entry: the figure set by hand, else worked out from its times. */
+export function entryOvertime(entry: AttendanceEntry, rule: OvertimeRule): number {
+  if (entry.status !== 'Present' && entry.status !== 'Half Day') return 0
+  return entry.otHours ?? overtimeMinutes([{ from: entry.checkIn, to: entry.checkOut }], rule) / 60
+}
+
+/** What overtime hours are worth. Part hours are paid by the minute. */
+export function overtimePay(hours: number, rule: Pick<OvertimeRule, 'ratePerHour'>): number {
+  return Math.round(hours * rule.ratePerHour)
+}
+
+/** 1.5 → "1h 30m". */
+export function formatOt(hours: number): string {
+  return formatDuration(Math.round(hours * 60))
+}
+
+/** Hours to two decimals, for number fields and Excel. */
+export function roundOt(hours: number): number {
+  return Math.round(hours * 100) / 100
+}
+
+/** "₹100 an hour before 08:00 AM and after 05:00 PM", for hints. */
+export function overtimeRuleText(rule: Pick<OvertimeRule, 'start' | 'end' | 'ratePerHour'>): string {
+  return `${formatCurrency(rule.ratePerHour)} an hour before ${formatTime(rule.start)} and after ${formatTime(rule.end)}`
+}

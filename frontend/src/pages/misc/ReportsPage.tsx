@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useDb } from '../../state/useDb'
 import { computeProgress, projectType } from '../../domain/progress'
 import { formatCurrency, formatDate, minutesBetween, pad2, today } from '../../domain/format'
+import { overtimeRule, reportOvertime, roundOt } from '../../domain/overtime'
 import { PERIOD_LABELS, describeRange, inRange, rangeOf, type PeriodKey } from '../../domain/period'
 import { allOccurrences, teamNames } from '../../domain/amc'
 import { receivable } from '../../domain/finance'
@@ -49,6 +50,7 @@ const DEFAULTS: Filters = {
  */
 export function ReportsPage() {
   const db = useDb()
+  const overtime = overtimeRule(db)
   const [f, setF] = useState<Filters>(DEFAULTS)
   const [exporting, setExporting] = useState(false)
   const [weekly, setWeekly] = useState<'tasks' | 'attendance' | null>(null)
@@ -230,7 +232,7 @@ export function ReportsPage() {
             { header: 'Foreman', value: (r) => personName(r.foremanId), width: 14 },
             { header: 'Workers', value: (r) => r.attendance.filter((a) => a.present).length, width: 10 },
             { header: 'Hours', value: (r) => Math.round(minutesBetween(r.startTime, r.endTime) / 6) / 10, width: 8 },
-            { header: 'OT hours', value: (r) => r.otHours, width: 9 },
+            { header: 'OT hours', value: (r) => roundOt(reportOvertime(r, overtime)), width: 9 },
             { header: 'Photos', value: (r) => r.photos.length, width: 8 },
             { header: 'Status', value: (r) => r.status, width: 11 },
             { header: 'Work done', value: (r) => r.workDone.filter(Boolean).join('; '), width: 60 },

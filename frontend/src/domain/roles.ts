@@ -383,8 +383,6 @@ export const can = {
     ['super_admin', 'ceo', 'execution_head', 'execution_pm'].includes(role),
   /** Change a daily report after its day (a foreman can only on the day itself). */
   editAnyReport: (role: RoleKey) => ['super_admin', 'ceo'].includes(role),
-  adjustOt: (role: RoleKey) =>
-    ['super_admin', 'ceo', 'execution_head', 'execution_pm'].includes(role),
   /** Everyone can book; the CEO's office can mark any consultation done or cancel others' bookings (so can the diary's owner). */
   manageConsultations: (role: RoleKey) => ['super_admin', 'ceo'].includes(role),
   manageAmc: (role: RoleKey) => ['super_admin', 'ceo', 'execution_head', 'execution_pm'].includes(role),

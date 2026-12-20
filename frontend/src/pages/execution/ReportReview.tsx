@@ -7,6 +7,7 @@ import { can } from '../../domain/roles'
 import {
   formatDate, formatDuration, formatTime, minutesBetween,
 } from '../../domain/format'
+import { formatOt, overtimeRule, reportOvertime } from '../../domain/overtime'
 import {
   PageHeader, Section, StatusBadge, SiteName, Table, EmptyState, Badge, Field,
 } from '../../components/ui'
@@ -36,6 +37,7 @@ export function ReportReview() {
   const foreman = db.employees.find((e) => e.id === report.foremanId)
   const reviewer = db.employees.find((e) => e.id === report.reviewedBy)
   const presentWorkers = report.attendance.filter((a) => a.present)
+  const overtime = overtimeRule(db)
   const regularMinutes = minutesBetween(report.startTime, report.endTime)
   const reportIssues = db.issues.filter((i) => i.reportId === report.id)
   const generatedTasks = db.tasks.filter((t) => t.fromReportId === report.id)
@@ -104,7 +106,7 @@ export function ReportReview() {
               ['Workers Present', <span key="w" className="font-bold tabular-nums">{presentWorkers.length}</span>],
               ['Start Time', formatTime(report.startTime)],
               ['End Time', formatTime(report.endTime)],
-              ['Regular Hours', <span key="r" className="font-semibold">{formatDuration(regularMinutes)}</span>],
+              ['Total Hours', <span key="r" className="font-semibold">{formatDuration(regularMinutes)}</span>],
             ].map(([label, value], i) => (
               <div key={i} className="flex justify-between gap-3">
                 <dt className="text-stone-500">{label}</dt>
@@ -115,26 +117,12 @@ export function ReportReview() {
             <div className="flex items-center justify-between gap-3 border-t border-stone-100 pt-3">
               <dt className="text-stone-500">OT</dt>
               <dd>
-                {can.adjustOt(roleKey) ? (
-                  <div className="flex items-center gap-1.5">
-                    <input
-                      type="number" min={0} step={0.5} value={report.otHours}
-                      onChange={(e) => api.reports.setOt(report.id, Number(e.target.value))}
-                      className="input w-20 py-1 text-right"
-                      aria-label="Adjust overtime hours"
-                    />
-                    <span className="text-sm text-stone-500">h</span>
-                  </div>
-                ) : (
-                  <span className="font-semibold tabular-nums text-stone-800">{report.otHours}h</span>
-                )}
+                <span className="font-semibold tabular-nums text-stone-800">{formatOt(reportOvertime(report, overtime))}</span>
               </dd>
             </div>
-            {can.adjustOt(roleKey) && (
-              <p className="text-xs text-stone-400">
-                Overtime is set here, not on site.
-              </p>
-            )}
+            <p className="text-xs text-stone-400">
+              Time before {formatTime(overtime.start)} or after {formatTime(overtime.end)}.
+            </p>
 
             {report.submittedAt && (
               <div className="flex justify-between gap-3 border-t border-stone-100 pt-3">
@@ -212,12 +200,13 @@ export function ReportReview() {
           {presentWorkers.length === 0 ? (
             <EmptyState title="No workers marked present." />
           ) : (
-            <Table head={['Worker', 'Check-in', 'Check-out']}>
+            <Table head={['Worker', 'Check-in', 'Check-out', 'OT']}>
               {presentWorkers.map((entry) => (
                 <tr key={entry.workerId} className="row-hover">
                   <td className="td font-medium text-stone-900">{workerName(entry.workerId)}</td>
                   <td className="td tabular-nums">{formatTime(entry.checkIn || report.startTime)}</td>
                   <td className="td tabular-nums">{formatTime(entry.checkOut || report.endTime)}</td>
+                  <td className="td tabular-nums">{reportOvertime(report, overtime, entry.workerId) > 0 ? formatOt(reportOvertime(report, overtime, entry.workerId)) : '—'}</td>
                 </tr>
               ))}
             </Table>

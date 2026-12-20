@@ -1,5 +1,6 @@
 import type { AttendanceEntry, DailyWorkReport, ID, PersonKind, StaffAttendanceStatus } from './types'
 import { minutesBetween } from './format'
+import { earnsOvertime, entryOvertime, overtimeMinutes, spanOn, type OvertimeRule } from './overtime'
 
 /** Sundays are the weekly off; holidays are added in the register. */
 export function isOffDay(date: string, holidays: string[]): boolean {
@@ -18,6 +19,11 @@ export interface ResolvedDay {
   checkIn?: string
   checkOut?: string
   otHours?: number
+  /**
+   * For site workers and foremen: whether the overtime was worked out from the
+   * times or set by hand. Absent for office staff, whose overtime is only ever by hand.
+   */
+  otSource?: 'auto' | 'set'
   /** "report" when the day comes from a foreman's daily report rather than the register. */
   source: 'register' | 'report'
   /** Projects the worker was reported at that day. */
@@ -53,23 +59,30 @@ export const registerKey = (kind: PersonKind, personId: ID, date: string) => `${
 
 export function resolveDay(
   kind: PersonKind, personId: ID, date: string,
-  register: Map<string, AttendanceEntry>, workerReports: WorkerReportIndex,
+  register: Map<string, AttendanceEntry>, workerReports: WorkerReportIndex, overtime: OvertimeRule,
 ): ResolvedDay | undefined {
+  const crew = earnsOvertime(kind, personId, overtime)
   // A foreman ticked on another foreman's report worked that day too, so staff are looked up as well.
   const reports = workerReports.get(personId)?.get(date) ?? []
   const projectIds = reports.map((r) => r.projectId)
   const marked = register.get(registerKey(kind, personId, date))
   if (marked) {
-    return { status: marked.status, checkIn: marked.checkIn, checkOut: marked.checkOut, otHours: marked.otHours, source: 'register', projectIds }
+    return {
+      status: marked.status, checkIn: marked.checkIn, checkOut: marked.checkOut,
+      otHours: (crew ? entryOvertime(marked, overtime) : marked.otHours) || undefined,
+      otSource: crew ? (marked.otHours === undefined ? 'auto' : 'set') : undefined,
+      source: 'register', projectIds,
+    }
   }
   if (reports.length === 0) return undefined
-  const first = reports[0]
-  const entry = first.attendance.find((a) => a.workerId === personId)
+  // On two sites in a day, the day runs from the first start to the last finish.
+  const times = reports.map((r) => spanOn(r, personId))
   return {
     status: 'Present',
-    checkIn: entry?.checkIn || first.startTime,
-    checkOut: entry?.checkOut || first.endTime,
-    otHours: Math.max(...reports.map((r) => r.otHours)) || undefined,
+    checkIn: times.map((t) => t.from).filter(Boolean).sort()[0] ?? '',
+    checkOut: times.map((t) => t.to).filter(Boolean).sort().at(-1) ?? '',
+    otHours: (crew && overtimeMinutes(times, overtime) / 60) || undefined,
+    otSource: crew ? 'auto' : undefined,
     source: 'report',
     projectIds,
   }
@@ -119,10 +132,11 @@ export const STATUS_CELL: Record<StaffAttendanceStatus, string> = {
 /**
  * A day taken from a daily report has no register entry yet. When it is
  * corrected, its times are carried across so they are not replaced by the
- * working-hours defaults.
+ * working-hours defaults. Overtime worked out from the times is left to be
+ * worked out again, so it follows the corrected times.
  */
 export function fromReport(day?: ResolvedDay): Partial<Pick<ResolvedDay, 'status' | 'checkIn' | 'checkOut' | 'otHours'>> {
   return day?.source === 'report'
-    ? { status: day.status, checkIn: day.checkIn, checkOut: day.checkOut, otHours: day.otHours }
+    ? { status: day.status, checkIn: day.checkIn, checkOut: day.checkOut, ...(day.otSource === 'auto' ? {} : { otHours: day.otHours }) }
     : {}
 }

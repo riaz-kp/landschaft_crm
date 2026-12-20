@@ -14,7 +14,8 @@ import {
 import { Icon } from '../../components/Icon'
 import { TimeInput } from '../../components/TimeInput'
 import { workerSkills } from '../../domain/workers'
-import { formatCurrency, formatDuration, minutesBetween } from '../../domain/format'
+import { formatOt, overtimeMinutes, overtimePay, overtimeRuleText } from '../../domain/overtime'
+import { formatCurrency, formatDuration, formatTime, minutesBetween } from '../../domain/format'
 import { DEMO_MODE } from '../../lib/supabase'
 import { resetDemo } from '../../data/demo'
 import { useSession } from '../../state/session'
@@ -30,11 +31,12 @@ const SPLIT_PRESETS: { label: string; split: Settings['designPaymentSplit'] }[] 
 ]
 
 type SettingsTab =
-  | 'permissions' | 'hours' | 'design' | 'slabs' | 'ta' | 'reports' | 'skills' | 'maintenance' | 'documents' | 'backup' | 'demo'
+  | 'permissions' | 'hours' | 'overtime' | 'design' | 'slabs' | 'ta' | 'reports' | 'skills' | 'maintenance' | 'documents' | 'backup' | 'demo'
 
 const TAB_LABELS: Record<SettingsTab, string> = {
   permissions: 'Roles & Permissions',
   hours: 'Working Hours',
+  overtime: 'Overtime',
   design: 'Design Payments',
   slabs: 'Execution Slabs',
   ta: 'TA',
@@ -72,18 +74,24 @@ export function SettingsPage() {
   const setSlab = (i: number, change: Partial<Settings['executionPaymentSlabs'][number]>) =>
     patch({ executionPaymentSlabs: slabs.map((s, j) => (j === i ? { ...s, ...change } : s)) })
   const hours = draft.workHours
-  const hoursError = hours.end <= hours.start
+  const hoursProblem = (h: Settings['workHours']) => h.end <= h.start
     ? 'The working day must end after it starts'
-    : hours.halfDayEnd <= hours.start || hours.halfDayEnd >= hours.end
+    : h.halfDayEnd <= h.start || h.halfDayEnd >= h.end
       ? 'A half day must end between the start and end of the working day'
       : null
+  const hoursError = hoursProblem(hours)
+  const crewHours = draft.crewHours
+  const crewError = hoursProblem(crewHours)
+  const otRule = { ...crewHours, ratePerHour: draft.otRatePerHour }
+  const otExample = overtimeMinutes([{ from: crewHours.start, to: '19:30' }], crewHours) / 60
   const stagesOk = draft.documents.paymentStages.reduce((sum, s) => sum + s.percent, 0) === 100
   const problem = !splitOk ? 'the payment split must total 100%'
     : !slabsOk ? 'the execution slabs must each have a name and total 100%'
     : !stagesOk ? 'the quotation payment stages must total 100%'
-    : hoursError ? hoursError.toLowerCase() : null
+    : hoursError ? hoursError.toLowerCase()
+    : crewError ? `for execution workers, ${crewError.toLowerCase()}` : null
   // The tab to fix it on.
-  const problemTab: SettingsTab | null = !splitOk ? 'design' : !slabsOk ? 'slabs' : !stagesOk ? 'documents' : hoursError ? 'hours' : null
+  const problemTab: SettingsTab | null = !splitOk ? 'design' : !slabsOk ? 'slabs' : !stagesOk ? 'documents' : hoursError ? 'hours' : crewError ? 'overtime' : null
   const valid = !problem
 
   const patch = (changes: Partial<Settings>) => {
@@ -129,7 +137,7 @@ export function SettingsPage() {
 
       {tab === 'hours' && <Section
         title="Working Hours"
-        description="The normal working day. Marking someone present in Attendance fills these in as their time in and out — any day can still be changed there."
+        description="The office's normal working day; execution workers and foremen have theirs under Overtime. Marking someone present in Attendance fills these in as their time in and out — any day can still be changed there."
         className="mb-6"
       >
         <div className="px-5 py-5">
@@ -160,6 +168,55 @@ export function SettingsPage() {
             <p className="mt-4 flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-brand-50 px-3 py-2.5 text-sm text-brand-900">
               <span>Full day <strong className="tabular-nums">{formatDuration(minutesBetween(hours.start, hours.end))}</strong></span>
               <span>Half day <strong className="tabular-nums">{formatDuration(minutesBetween(hours.start, hours.halfDayEnd))}</strong></span>
+            </p>
+          )}
+        </div>
+      </Section>}
+
+      {tab === 'overtime' && <Section
+        title="Overtime"
+        description="The working day of the execution workers and foremen. Time they work before it starts or after it ends is overtime, worked out from the times on the daily reports and the attendance register, and added to their pay."
+        className="mb-6"
+      >
+        <div className="space-y-5 px-5 py-5">
+          <div className="grid gap-4 sm:grid-cols-3">
+            {([
+              ['start', 'Day starts', 'Time worked before this is overtime.'],
+              ['end', 'Day ends', 'Time worked after this is overtime.'],
+              ['halfDayEnd', 'Half day ends', 'Time out filled in for a half day.'],
+            ] as const).map(([key, label, hint]) => (
+              <div key={key}>
+                <span className="label">{label}</span>
+                <div className="mt-1.5">
+                  <TimeInput
+                    value={crewHours[key]}
+                    onChange={(v) => patch({ crewHours: { ...crewHours, [key]: v } })}
+                    disabled={!editable}
+                    ariaLabel={`${label} for execution workers`}
+                    step={15}
+                  />
+                </div>
+                <p className="mt-1 text-xs text-stone-400">{hint}</p>
+              </div>
+            ))}
+          </div>
+          <Field label="Overtime pay per hour" hint="On top of the daily wage or salary. Part hours are paid by the minute. 0 records overtime without paying it.">
+            <div className="flex items-center gap-2">
+              <span className="text-sm text-stone-500">₹</span>
+              <input
+                type="number" min={0} step={10} disabled={!editable} value={draft.otRatePerHour}
+                onChange={(e) => patch({ otRatePerHour: Math.max(0, Number(e.target.value)) })}
+                className="input w-32" aria-label="Overtime pay per hour"
+              />
+              <span className="text-sm text-stone-500">an hour</span>
+            </div>
+          </Field>
+          {crewError ? (
+            <p className="rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-700">{crewError}.</p>
+          ) : (
+            <p className="rounded-xl bg-stone-50 px-3 py-2.5 text-sm text-stone-600">
+              {overtimeRuleText(otRule)}. Someone who works {formatTime(crewHours.start)} to 07:30 PM gets {formatOt(otExample)} of overtime, {formatCurrency(overtimePay(otExample, otRule))}.
+              A change here applies to past days too, wherever overtime was not set by hand.
             </p>
           )}
         </div>
@@ -371,17 +428,6 @@ export function SettingsPage() {
                 </div>
               </Field>
             </div>
-          </div>
-          <div>
-            <p className="label mb-2">Who may adjust overtime</p>
-            <div className="flex flex-wrap gap-1.5">
-              {draft.otAdjustRoles.map((role) => (
-                <Badge key={role} tone="green">{role.replace(/_/g, ' ')}</Badge>
-              ))}
-            </div>
-            <p className="mt-2 text-xs text-stone-400">
-              Foremen record the working hours; overtime is set by an authorised role.
-            </p>
           </div>
         </div>
       </Section>}

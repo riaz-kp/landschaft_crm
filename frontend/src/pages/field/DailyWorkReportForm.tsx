@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/client'
-import { can } from '../../domain/roles'
 import {
   addDays, currentTime, formatDate, formatDuration, formatTime, minutesBetween, today,
 } from '../../domain/format'
+import { formatOt, overtimeRule, reportOvertime } from '../../domain/overtime'
 import { crewName, crewOf, foremenAsWorkers } from '../../domain/workers'
 import { PHOTO_SESSIONS, type DailyWorkReport, type ReportWorkerEntry } from '../../domain/types'
 import { useDb } from '../../state/useDb'
@@ -68,7 +68,7 @@ export function DailyWorkReportForm({ editId }: {
 } = {}) {
   const { projectId = '' } = useParams()
   const db = useDb()
-  const { user, roleKey } = useSession()
+  const { user } = useSession()
   const navigate = useNavigate()
 
   const office = Boolean(editId)
@@ -111,6 +111,7 @@ export function DailyWorkReportForm({ editId }: {
     [db.reports, foremanId],
   )
   const settings = db.settings
+  const overtime = overtimeRule(db)
 
   if (!project || !draft) {
     return <p className="text-sm text-stone-500">Site not found.</p>
@@ -311,25 +312,14 @@ export function DailyWorkReportForm({ editId }: {
           </div>
           <div>
             <dt className="text-[10px] font-semibold uppercase tracking-wider text-stone-500">OT</dt>
-            <dd className="mt-0.5 flex justify-center">
-              {can.adjustOt(roleKey) ? (
-                <input
-                  type="number" min={0} step={0.5} value={draft.otHours}
-                  onChange={(e) => patch({ otHours: Math.max(0, Number(e.target.value)) })}
-                  className="input w-16 py-0.5 text-center"
-                  aria-label="Overtime hours"
-                />
-              ) : (
-                <span className="font-bold tabular-nums text-stone-900">{draft.otHours}h</span>
-              )}
+            <dd className="mt-0.5 font-bold tabular-nums text-stone-900">
+              {formatOt(reportOvertime(draft, overtime))}
             </dd>
           </div>
         </dl>
-        {!can.adjustOt(roleKey) && (
-          <p className="mt-2 text-xs text-stone-400">
-            Overtime is adjusted by the Execution Project Manager, not on site.
-          </p>
-        )}
+        <p className="mt-2 text-xs text-stone-400">
+          Time before {formatTime(overtime.start)} or after {formatTime(overtime.end)} counts as overtime by itself, for you and each worker.
+        </p>
       </FormSection>
 
       <FormSection n={3} id="work" title="Work Done Today" done={draft.workDone.some((w) => w.trim())}>
@@ -435,7 +425,10 @@ export function DailyWorkReportForm({ editId }: {
                   return (
                     <div key={entry.workerId} className={`rounded-xl border px-3 py-2 ${own ? 'border-amber-200 bg-amber-50/40' : 'border-stone-200'}`}>
                       <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <span className="truncate text-sm font-medium text-stone-800">{workerName(entry.workerId)}</span>
+                        <span className="truncate text-sm font-medium text-stone-800">
+                          {workerName(entry.workerId)}
+                          {reportOvertime(draft, overtime, entry.workerId) > 0 && <span className="ml-1.5 text-xs font-semibold text-sky-700">+{formatOt(reportOvertime(draft, overtime, entry.workerId))} OT</span>}
+                        </span>
                         {own && !locked && (
                           <button
                             type="button"

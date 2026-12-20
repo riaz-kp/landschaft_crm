@@ -5,6 +5,7 @@ import { useDb } from '../../state/useDb'
 import { usePermissions } from '../../state/permissions'
 import { addDays, daysBetween, formatCurrency, formatDate, formatDateLong, formatTime, today } from '../../domain/format'
 import { daysOfMonth, indexRegister, indexWorkerReports, resolveDay, totalsFor } from '../../domain/attendance'
+import { formatOt, overtimePay, overtimeRule, overtimeRuleText, reportOvertime } from '../../domain/overtime'
 import {
   PageHeader, Section, EmptyState, Avatar, Badge, Tabs, StatTile, Table, StatusBadge, SiteName, ConfirmDialog,
 } from '../../components/ui'
@@ -57,11 +58,14 @@ export function WorkerDetail() {
   ).sort((a, b) => b.visit.date.localeCompare(a.visit.date))
 
   const month = today().slice(0, 7)
+  const overtime = overtimeRule(db)
   const monthTotals = totalsFor(
-    daysOfMonth(month).filter((d) => d <= today()).map((date) => ({ date, day: resolveDay('worker', worker.id, date, register, workerReports) })),
+    daysOfMonth(month).filter((d) => d <= today()).map((date) => ({ date, day: resolveDay('worker', worker.id, date, register, workerReports, overtime) })),
     db.settings.holidays,
   )
-  const todayDay = resolveDay('worker', worker.id, today(), register, workerReports)
+  const todayDay = resolveDay('worker', worker.id, today(), register, workerReports, overtime)
+
+  const monthOtPay = overtimePay(monthTotals.ot, overtime)
 
   // Sites worked in the last 30 days, busiest first.
   const since = addDays(today(), -30)
@@ -174,11 +178,11 @@ export function WorkerDetail() {
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <StatTile label="Days This Month" value={monthTotals.days} tone="green" icon="calendar" />
-            <StatTile label="Overtime This Month" value={`${monthTotals.ot}h`} tone="blue" icon="clock" />
+            <StatTile label="Overtime This Month" value={formatOt(monthTotals.ot)} tone="blue" icon="clock" sub={monthOtPay ? `${formatCurrency(monthOtPay)} at ${formatCurrency(overtime.ratePerHour)} an hour` : overtimeRuleText(overtime)} />
             <StatTile
               label="Earned This Month" tone="clay" icon="rupee"
-              value={worker.dailyWage ? formatCurrency(monthTotals.days * worker.dailyWage, true) : '—'}
-              sub={worker.dailyWage ? `${monthTotals.days} days × ${formatCurrency(worker.dailyWage)}` : 'Set a daily wage to see this'}
+              value={worker.dailyWage || monthOtPay ? formatCurrency(monthTotals.days * (worker.dailyWage ?? 0) + monthOtPay, true) : '—'}
+              sub={worker.dailyWage ? `${monthTotals.days} days × ${formatCurrency(worker.dailyWage)}${monthOtPay ? ` + ${formatCurrency(monthOtPay)} OT` : ''}` : 'Set a daily wage to see this'}
             />
             <StatTile
               label="TA Distance" value={`${totalKm} km`} icon="map"
@@ -261,7 +265,7 @@ export function WorkerDetail() {
           )}
         >
           {history.length === 0 ? <EmptyState title="No reports yet." icon="doc" /> : (
-            <Table head={['Date', 'Project', 'Foreman', 'In', 'Out', 'Work Done', 'TA', 'Report']}>
+            <Table head={['Date', 'Project', 'Foreman', 'In', 'Out', 'OT', 'Work Done', 'TA', 'Report']}>
               {history.map((r) => {
                 const entry = r.attendance.find((a) => a.workerId === worker.id)
                 const km = r.ta.find((t) => t.workerId === worker.id)?.distanceKm
@@ -275,6 +279,7 @@ export function WorkerDetail() {
                     <td className="td">{foreman(r.foremanId)}</td>
                     <td className="td tabular-nums">{formatTime(entry?.checkIn || r.startTime)}</td>
                     <td className="td tabular-nums">{formatTime(entry?.checkOut || r.endTime)}</td>
+                    <td className="td whitespace-nowrap tabular-nums">{reportOvertime(r, overtime, worker.id) > 0 ? formatOt(reportOvertime(r, overtime, worker.id)) : '—'}</td>
                     <td className="td max-w-xs truncate" title={r.workDone.join('; ')}>{r.workDone.filter(Boolean).join('; ')}</td>
                     <td className="td whitespace-nowrap tabular-nums">
                       {km ? `${km} km` : '—'}

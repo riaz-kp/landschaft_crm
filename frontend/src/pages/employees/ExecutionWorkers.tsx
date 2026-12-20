@@ -6,8 +6,9 @@ import { useDb } from '../../state/useDb'
 import { usePermissions } from '../../state/permissions'
 import { formatCurrency, today } from '../../domain/format'
 import { daysOfMonth, indexRegister, indexWorkerReports, registerKey, resolveDay, totalsFor } from '../../domain/attendance'
+import { formatOt, overtimeRule } from '../../domain/overtime'
 import { isBlankDraft } from '../../domain/workers'
-import type { Worker } from '../../domain/types'
+import type { PersonKind, Worker } from '../../domain/types'
 import {
   PageHeader, Section, Table, Badge, StatTile, Avatar, Pills, SearchInput, Toolbar, RowActions,
   ConfirmDialog, EmptyState, SiteName,
@@ -34,9 +35,10 @@ export function ExecutionWorkers() {
   const month = today().slice(0, 7)
   const monthDays = daysOfMonth(month).filter((d) => d <= today())
 
-  const todayFor = (id: string) => resolveDay('worker', id, today(), register, workerReports)
-  const monthTotals = (id: string) =>
-    totalsFor(monthDays.map((date) => ({ date, day: resolveDay('worker', id, date, register, workerReports) })), db.settings.holidays)
+  const overtime = overtimeRule(db)
+  const todayFor = (id: string) => resolveDay('worker', id, today(), register, workerReports, overtime)
+  const monthTotals = (id: string, kind: PersonKind = 'worker') =>
+    totalsFor(monthDays.map((date) => ({ date, day: resolveDay(kind, id, date, register, workerReports, overtime) })), db.settings.holidays)
   const siteName = (projectId: string) => db.projects.find((p) => p.id === projectId)?.siteLocation ?? ''
 
   const skills = [...new Set(db.workers.map((w) => w.skill))].sort()
@@ -117,10 +119,11 @@ export function ExecutionWorkers() {
 
       {foremen.length > 0 && filter !== 'inactive' && !skill && (
         <Section title="Foremen" description={`${foremen.length} — Execution and AMC. Staff with a login: open one for their profile, attendance and pay.`} className="mb-6">
-          <Table head={['Foreman', 'Team', 'Phone', 'Today', 'Sites', '']}>
+          <Table head={['Foreman', 'Team', 'Phone', 'Today', 'This Month', 'Sites', '']}>
             {foremen.filter((f) => !q || [f.name, f.phone, f.department].some((v) => (v ?? '').toLowerCase().includes(q))).map((f) => {
               const day = foremanToday(f.id)
               const sites = foremanSites(f.id)
+              const t = monthTotals(f.id, 'employee')
               return (
                 <tr key={f.id} className="row-hover">
                   <td className="td">
@@ -136,6 +139,11 @@ export function ExecutionWorkers() {
                       ? <Badge tone="green"><SiteName name={siteName(day.sites[0])} />{day.sites.length > 1 && ` +${day.sites.length - 1}`}</Badge>
                       : day?.status ? <Badge tone={day.status === 'Leave' ? 'violet' : day.status === 'Absent' ? 'red' : 'green'}>{day.status}</Badge>
                       : <span className="text-stone-400">—</span>}
+                  </td>
+                  <td className="td tabular-nums">
+                    <span className="font-semibold text-stone-800">{t.days}</span>
+                    <span className="text-stone-400"> days</span>
+                    {t.ot > 0 && <span className="ml-1 text-xs text-sky-700">+{formatOt(t.ot)} OT</span>}
                   </td>
                   <td className="td text-sm text-stone-600">
                     {sites.length ? sites.map((p) => p!.name).join(', ') : <span className="text-stone-400">—</span>}
@@ -177,7 +185,7 @@ export function ExecutionWorkers() {
                   <td className="td tabular-nums">
                     <span className="font-semibold text-stone-800">{t.days}</span>
                     <span className="text-stone-400"> days</span>
-                    {t.ot > 0 && <span className="ml-1 text-xs text-sky-700">+{t.ot}h OT</span>}
+                    {t.ot > 0 && <span className="ml-1 text-xs text-sky-700">+{formatOt(t.ot)} OT</span>}
                   </td>
                   <td className="td tabular-nums">{worker.dailyWage ? formatCurrency(worker.dailyWage) : '—'}</td>
                   <td className="td">

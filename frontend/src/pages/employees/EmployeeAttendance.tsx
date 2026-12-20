@@ -4,6 +4,7 @@ import { formatDateLong, formatDuration, formatTime, today } from '../../domain/
 import {
   STATUS_CELL, daysOfMonth, indexRegister, indexWorkerReports, isOffDay, resolveDay, totalsFor,
 } from '../../domain/attendance'
+import { formatOt, overtimeRule } from '../../domain/overtime'
 import { ATTENDANCE_STATUSES, type Employee, type ID, type PersonKind } from '../../domain/types'
 import { Badge, Section, StatTile } from '../../components/ui'
 import { Icon } from '../../components/Icon'
@@ -25,7 +26,8 @@ export function PersonAttendance({ kind, personId, canEdit }: { kind: PersonKind
   const [year, monthIndex] = month.split('-').map(Number)
   const firstDay = new Date(year, monthIndex - 1, 1)
   const leadingBlanks = (firstDay.getDay() + 6) % 7
-  const days = daysOfMonth(month).map((date) => ({ date, day: resolveDay(kind, personId, date, register, workerReports) }))
+  const overtime = overtimeRule(db)
+  const days = daysOfMonth(month).map((date) => ({ date, day: resolveDay(kind, personId, date, register, workerReports, overtime) }))
   const t = totalsFor(days, holidays)
   const working = days.filter((d) => !isOffDay(d.date, holidays) && d.date <= today()).length
   const rate = working ? Math.round((t.days / working) * 100) : 0
@@ -50,7 +52,7 @@ export function PersonAttendance({ kind, personId, canEdit }: { kind: PersonKind
         <StatTile label="Half Day" value={t.half} tone="amber" />
         <StatTile label="Leave" value={t.leave} tone="violet" />
         <StatTile label="Absent" value={t.absent} tone={t.absent ? 'red' : 'stone'} />
-        <StatTile label="Overtime" value={`${t.ot}h`} tone="blue" sub={t.minutes ? `${formatDuration(t.minutes)} worked` : undefined} />
+        <StatTile label="Overtime" value={formatOt(t.ot)} tone="blue" sub={t.minutes ? `${formatDuration(t.minutes)} worked` : undefined} />
         <StatTile label="Attendance" value={`${rate}%`} sub={`${t.days} of ${working} working days so far`} />
       </div>
 
@@ -77,7 +79,7 @@ export function PersonAttendance({ kind, personId, canEdit }: { kind: PersonKind
               const clickable = !future
               const tone = day ? STATUS_CELL[day.status] : off ? 'bg-stone-50 text-stone-300 ring-stone-200' : 'bg-white text-stone-500 ring-stone-200'
               const title = day
-                ? `${day.status}${day.checkIn ? ` · in ${formatTime(day.checkIn)}` : ''}${day.checkOut ? ` · out ${formatTime(day.checkOut)}` : ''}${day.otHours ? ` · OT ${day.otHours}h` : ''}`
+                ? `${day.status}${day.checkIn ? ` · in ${formatTime(day.checkIn)}` : ''}${day.checkOut ? ` · out ${formatTime(day.checkOut)}` : ''}${day.otHours ? ` · OT ${formatOt(day.otHours)}` : ''}`
                 : off ? 'Off day' : future ? '' : 'Not recorded'
               return (
                 <button
@@ -92,7 +94,7 @@ export function PersonAttendance({ kind, personId, canEdit }: { kind: PersonKind
                   } ${date === picked?.date ? 'outline outline-2 outline-offset-1 outline-brand-600' : date === today() ? 'outline outline-1 outline-offset-1 outline-brand-300' : ''} ${future ? 'opacity-40' : ''}`}
                 >
                   <span className="text-xs font-semibold tabular-nums">{Number(date.slice(8))}</span>
-                  {day?.otHours ? <span className="absolute right-1.5 top-1.5 rounded bg-sky-500 px-1 text-[9px] font-bold text-white">+{day.otHours}h</span> : null}
+                  {day?.otHours ? <span className="absolute right-1.5 top-1.5 rounded bg-sky-500 px-1 text-[9px] font-bold text-white">+{formatOt(day.otHours)}</span> : null}
                   <span className="mt-auto hidden w-full truncate text-[10px] font-medium leading-tight sm:block">
                     {day ? (day.projectIds.length ? site(day.projectIds[0]) : day.status) : off ? 'Off' : ''}
                   </span>

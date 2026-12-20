@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useDb } from '../../state/useDb'
 import { addDays, formatDate, formatDateLong, formatDuration, minutesBetween, pad2, today } from '../../domain/format'
+import { formatOt, overtimeRule, reportOvertime } from '../../domain/overtime'
 import type { DailyWorkReport, ReportStatus } from '../../domain/types'
 import { useSort } from '../../components/SortControl'
 import { isBlankDraft } from '../../domain/workers'
@@ -25,6 +26,7 @@ const DATE_MODES: { key: DateMode; label: string }[] = [
 /** The Execution PM's review queue. */
 export function DailyWorkReports() {
   const db = useDb()
+  const overtime = overtimeRule(db)
   const [filter, setFilter] = useState<ReportStatus | 'All'>('All')
   // Which days' reports: all of them, one day, the last week, this month or a range.
   const [mode, setMode] = useState<DateMode>('all')
@@ -145,6 +147,7 @@ export function DailyWorkReports() {
           <Table head={['Date', 'Project', 'Foreman', 'Workers', 'Hours', 'Work', 'Issues', 'Status', '']}>
             {reports.map((report) => {
               const project = db.projects.find((p) => p.id === report.projectId)
+              const ot = reportOvertime(report, overtime)
               const issueCount = report.issues.filter(
                 (i) => i.trim() && i.trim().toLowerCase() !== 'nothing',
               ).length
@@ -163,8 +166,8 @@ export function DailyWorkReports() {
                   <td className="td tabular-nums">{report.attendance.filter((a) => a.present).length}</td>
                   <td className="td tabular-nums">
                     {formatDuration(minutesBetween(report.startTime, report.endTime))}
-                    {report.otHours > 0 && (
-                      <span className="ml-1 text-xs text-clay-700">+{report.otHours}h OT</span>
+                    {ot > 0 && (
+                      <span className="ml-1 text-xs text-clay-700">{formatOt(ot)} OT</span>
                     )}
                   </td>
                   <td className="td max-w-[14rem] truncate">

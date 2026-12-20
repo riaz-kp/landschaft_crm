@@ -93,7 +93,7 @@ export function foremenOf(reports: DailyWorkReport[], workerId: ID): { foremanId
 export function isBlankDraft(r: DailyWorkReport): boolean {
   return r.status === 'Draft'
     && !r.attendance.some((a) => a.present)
-    && !r.startTime && !r.endTime && !r.otHours
+    && !r.startTime && !r.endTime
     && !r.workDone.some((w) => w.trim()) && !r.issues.some((w) => w.trim()) && !r.nextDayPlan.some((w) => w.trim())
     && !r.ta.some((t) => t.distanceKm) && !r.foremanKm
     && r.photos.length === 0

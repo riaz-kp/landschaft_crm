@@ -3,6 +3,9 @@ import type { PayRecord } from './types'
 export interface PaySummary {
   /** What the days worked so far this month are worth. */
   earned: number
+  /** Overtime worked and what it adds, for site workers and foremen. */
+  otHours: number
+  otEarned: number
   /** TA earned from the km on the daily reports, when TA is on in Settings. */
   taEarned: number
   /** How the TA earned was worked out, when there is any. */
@@ -13,7 +16,7 @@ export interface PaySummary {
   ta: number
   bonus: number
   deductions: number
-  /** Earned (with TA earned), less what has been paid, advanced or deducted. */
+  /** Earned (with overtime and TA earned), less what has been paid, advanced or deducted. */
   balance: number
   /** How `earned` was worked out, for the screen. */
   basis: string
@@ -31,13 +34,15 @@ export function paySummary(input: {
   workingDays: number
   monthlySalary?: number
   dailyWage?: number
+  /** Overtime worked in the month and its pay, for those who earn it. */
+  ot?: { hours: number; amount: number }
   /**
    * TA earned from the daily reports this month. When given (TA is on), it is
    * owed on top of the pay, and TA payments are set against it.
    */
   ta?: { amount: number; km: number; paidKm: number; rule: string }
 }): PaySummary {
-  const { records, month, daysWorked, workingDays, monthlySalary, dailyWage, ta } = input
+  const { records, month, daysWorked, workingDays, monthlySalary, dailyWage, ot, ta } = input
   const sum = (types: PayRecord['type'][]) =>
     records.filter((r) => r.period === month && types.includes(r.type)).reduce((s, r) => s + r.amount, 0)
 
@@ -58,10 +63,10 @@ export function paySummary(input: {
   // With TA on, what is still owed for travel joins the balance; off, TA payments stand on their own.
   const taOwed = ta ? ta.amount - taPaid : 0
   return {
-    earned, taEarned: ta?.amount ?? 0,
+    earned, otHours: ot?.hours ?? 0, otEarned: ot?.amount ?? 0, taEarned: ta?.amount ?? 0,
     taBasis: ta && ta.km > 0 ? `${ta.paidKm} of ${ta.km} km paid · ${ta.rule}` : undefined,
     paid, advances, ta: taPaid, bonus: sum(['Bonus']), deductions,
-    balance: earned - paid - advances - deductions + taOwed, basis,
+    balance: earned + (ot?.amount ?? 0) - paid - advances - deductions + taOwed, basis,
   }
 }
 

@@ -1,5 +1,6 @@
 import { nextId, nowTime, store, type DbShape } from '../data/store'
 import { addDays, capitalizeName, formatCurrency, formatDate, today } from '../domain/format'
+import { earnsOvertime, overtimeRule } from '../domain/overtime'
 import { LEAD_STATUSES } from '../domain/types'
 import type {
   ChatMessage, Clarification, Client, Comment, Consultation, DailyWorkReport, DocumentRecord, Employee, ID,
@@ -527,7 +528,6 @@ export const adapter: Api = {
           .map((w) => ({ workerId: w.id, present: false })),
         startTime: '',
         endTime: '',
-        otHours: 0,
         workDone: [''],
         issues: [''],
         nextDayPlan: [''],
@@ -631,13 +631,6 @@ export const adapter: Api = {
         report.reviewedAt = nowTime()
         report.reviewedBy = reviewerId
         report.reviewNote = note
-      })
-    },
-
-    setOt(reportId, hours) {
-      store.update((db) => {
-        const report = db.reports.find((r) => r.id === reportId)
-        if (report) report.otHours = Math.max(0, hours)
       })
     },
   },
@@ -945,13 +938,15 @@ export const adapter: Api = {
         const existing = index >= 0 ? db.attendance[index] : undefined
         const status = patch.status ?? existing?.status ?? 'Present'
         const working = (s?: string) => s === 'Present' || s === 'Half Day'
-        // A field named in the patch wins even when it is empty, so a time or overtime can be cleared.
-        const pick = <K extends 'checkIn' | 'checkOut' | 'otHours'>(key: K) =>
+        // A field named in the patch wins even when it is empty, so a time can be cleared.
+        const pick = <K extends 'checkIn' | 'checkOut'>(key: K) =>
           key in patch ? patch[key] || undefined : existing?.[key]
 
         // Someone newly marked in gets the working hours from Settings. Switching between a
         // full and a half day moves a time out that was still the default along with it.
-        const hours = db.settings.workHours
+        // Site workers and foremen have their own hours, so a default day is never overtime.
+        const crew = earnsOvertime(kind, personId, overtimeRule(db))
+        const hours = crew ? db.settings.crewHours : db.settings.workHours
         const defaultOut = status === 'Half Day' ? hours.halfDayEnd : hours.end
         const otherOut = status === 'Half Day' ? hours.end : hours.halfDayEnd
         const wasWorking = working(existing?.status)
@@ -962,7 +957,9 @@ export const adapter: Api = {
           // Leave and absence clear the times.
           checkIn: working(status) ? ('checkIn' in patch ? pick('checkIn') : wasWorking ? existing?.checkIn : hours.start) : undefined,
           checkOut: working(status) ? ('checkOut' in patch ? pick('checkOut') : wasWorking ? keptOut : defaultOut) : undefined,
-          otHours: working(status) ? pick('otHours') : undefined,
+          // For the crew a 0 set by hand is kept: without it, overtime is worked out from the times.
+          otHours: !working(status) ? undefined
+            : 'otHours' in patch ? (crew ? patch.otHours : patch.otHours || undefined) : existing?.otHours,
           // Checked in by the person themself, until a manager marks the day over it.
           selfMarked: 'selfMarked' in patch ? patch.selfMarked || undefined : 'status' in patch ? undefined : existing?.selfMarked,
         }
