@@ -4,7 +4,7 @@ import { api } from '../../api/client'
 import {
   addDays, currentTime, formatDate, formatDuration, formatTime, minutesBetween, today,
 } from '../../domain/format'
-import { formatOt, overtimeRule, reportOvertime } from '../../domain/overtime'
+import { formatOt, overtimeRule, overtimeWhen, reportOvertime } from '../../domain/overtime'
 import { crewName, crewOf, foremenAsWorkers } from '../../domain/workers'
 import { PHOTO_SESSIONS, type DailyWorkReport, type ReportWorkerEntry } from '../../domain/types'
 import { useDb } from '../../state/useDb'
@@ -318,7 +318,7 @@ export function DailyWorkReportForm({ editId }: {
           </div>
         </dl>
         <p className="mt-2 text-xs text-stone-400">
-          Time before {formatTime(overtime.on(draft.date).start)} or after {formatTime(overtime.on(draft.date).end)} counts as overtime by itself, for you and each worker.
+          {overtimeWhen(overtime.on(draft.date))} counts as overtime by itself, for you and each worker.
         </p>
       </FormSection>
 

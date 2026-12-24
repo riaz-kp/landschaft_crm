@@ -24,7 +24,7 @@ export function defaultSettings(): Settings {
     permissions: defaultPermissions(),
     holidays: [],
     workHours: { start: '09:00', end: '18:00', halfDayEnd: '13:30' },
-    // Execution workers and foremen: 8 to 5, and ₹100 an hour outside it.
+    // Execution workers and foremen: 8 to 5, and ₹100 an hour once a day runs longer than that.
     crewHours: { start: '08:00', end: '17:00', halfDayEnd: '12:30' },
     otRatePerHour: 100,
     workerSkills: [

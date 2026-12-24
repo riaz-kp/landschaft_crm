@@ -549,8 +549,10 @@ These live in **Settings** rather than being hard-coded:
 - **Photos** — mandatory or optional on the daily report.
 - **Free maintenance period** — one month by default, before AMC begins.
 
-Overtime is recorded separately from working hours and can only be adjusted by
-an authorised role, never on site.
+Overtime for execution workers and foremen is worked out from their times: a day
+that runs longer, from time in to time out, than the working day in Settings
+(8 to 5, so 9 hours) is overtime past that point. The hours and the rate are in Settings → Overtime, and a change counts from the day
+it is saved. The office can set a figure by hand in the attendance register.
 
 ## Deliberately absent
 
