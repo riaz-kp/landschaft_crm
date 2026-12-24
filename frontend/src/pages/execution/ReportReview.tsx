@@ -7,7 +7,7 @@ import { can } from '../../domain/roles'
 import {
   formatDate, formatDuration, formatTime, minutesBetween,
 } from '../../domain/format'
-import { formatOt, overtimeRule, reportOvertime } from '../../domain/overtime'
+import { formatOt, overtimeRule, overtimeWhen, reportOvertime } from '../../domain/overtime'
 import {
   PageHeader, Section, StatusBadge, SiteName, Table, EmptyState, Badge, Field,
 } from '../../components/ui'
@@ -121,7 +121,7 @@ export function ReportReview() {
               </dd>
             </div>
             <p className="text-xs text-stone-400">
-              Time before {formatTime(overtime.on(report.date).start)} or after {formatTime(overtime.on(report.date).end)}.
+              {overtimeWhen(overtime.on(report.date))}.
             </p>
 
             {report.submittedAt && (

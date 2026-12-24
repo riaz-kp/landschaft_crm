@@ -3,7 +3,7 @@ import { useDb } from '../state/useDb'
 import { useSession } from '../state/session'
 import { nowTime } from '../data/store'
 import { formatCurrency, formatDuration, formatTime, minutesBetween, today } from '../domain/format'
-import { entryOvertime, formatOt, overtimePay, overtimeRule } from '../domain/overtime'
+import { entryOvertime, formatOt, overtimePay, overtimeRule, overtimeWhen } from '../domain/overtime'
 import { Icon } from './Icon'
 import { TimeInput } from './TimeInput'
 
@@ -112,7 +112,7 @@ function ManualTimesCard({ className }: { className: string }) {
       </div>
       {ot > 0 && !backwards && (
         <p className="mt-3 flex items-center justify-between gap-3 rounded-xl bg-sky-50 px-3 py-2 text-sm text-sky-900">
-          <span><strong className="font-semibold">{formatOt(ot)} overtime</strong> <span className="text-sky-700">· outside {formatTime(rule.start)} – {formatTime(rule.end)}</span></span>
+          <span><strong className="font-semibold">{formatOt(ot)} overtime</strong> <span className="text-sky-700">· {overtimeWhen(rule).toLowerCase()}</span></span>
           <strong className="shrink-0 whitespace-nowrap tabular-nums">+{formatCurrency(overtimePay(ot, rule))}</strong>
         </p>
       )}

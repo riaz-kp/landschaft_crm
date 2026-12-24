@@ -944,7 +944,7 @@ export const adapter: Api = {
 
         // Someone newly marked in gets the working hours from Settings. Switching between a
         // full and a half day moves a time out that was still the default along with it.
-        // Site workers and foremen have their own hours, so a default day is never overtime.
+        // Site workers and foremen have their own hours.
         const overtime = overtimeRule(db)
         const crew = earnsOvertime(kind, personId, overtime)
         const hours = crew ? overtime.on(date) : db.settings.workHours

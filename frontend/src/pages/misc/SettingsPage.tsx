@@ -14,7 +14,7 @@ import {
 import { Icon } from '../../components/Icon'
 import { TimeInput } from '../../components/TimeInput'
 import { workerSkills } from '../../domain/workers'
-import { formatOt, overtimeMinutes, overtimePay, overtimeRuleText } from '../../domain/overtime'
+import { currentRule, formatOt, overtimeMinutes, overtimePay, overtimeRuleText } from '../../domain/overtime'
 import { formatCurrency, formatDuration, formatTime, minutesBetween } from '../../domain/format'
 import { DEMO_MODE } from '../../lib/supabase'
 import { resetDemo } from '../../data/demo'
@@ -82,8 +82,8 @@ export function SettingsPage() {
   const hoursError = hoursProblem(hours)
   const crewHours = draft.crewHours
   const crewError = hoursProblem(crewHours)
-  const otRule = { ...crewHours, ratePerHour: draft.otRatePerHour }
-  const otExample = overtimeMinutes([{ from: crewHours.start, to: '19:30' }], crewHours) / 60
+  const otRule = currentRule(draft)
+  const otExample = overtimeMinutes([{ from: crewHours.start, to: '19:30' }], otRule) / 60
   const stagesOk = draft.documents.paymentStages.reduce((sum, s) => sum + s.percent, 0) === 100
   const problem = !splitOk ? 'the payment split must total 100%'
     : !slabsOk ? 'the execution slabs must each have a name and total 100%'
@@ -109,7 +109,7 @@ export function SettingsPage() {
 
   // Past overtime rules are written as the settings are saved, not edited here.
   const { holidays: _a, workerSkills: _c, otPast: _e, ...draftRest } = draft
-  const { holidays: _b, workerSkills: _d, otPast: otPast = [], ...storedRest } = db.settings
+  const { holidays: _b, workerSkills: _d, otPast: _f, ...storedRest } = db.settings
   const dirty = JSON.stringify(draftRest) !== JSON.stringify(storedRest)
 
   return (
@@ -176,14 +176,14 @@ export function SettingsPage() {
 
       {tab === 'overtime' && <Section
         title="Overtime"
-        description="The working day of the execution workers and foremen. Time they work before it starts or after it ends is overtime, worked out from the times on the daily reports and the attendance register, and added to their pay."
+        description="For the execution workers and foremen. When someone's day, from time in to time out, runs longer than the working day below, the rest is overtime, whatever time they started. It is worked out from the daily reports and the attendance register, and added to their pay."
         className="mb-6"
       >
         <div className="space-y-5 px-5 py-5">
           <div className="grid gap-4 sm:grid-cols-3">
             {([
-              ['start', 'Day starts', 'Time worked before this is overtime.'],
-              ['end', 'Day ends', 'Time worked after this is overtime.'],
+              ['start', 'Day starts', 'Time in filled in when someone is marked present.'],
+              ['end', 'Day ends', 'Time out filled in for a full day.'],
               ['halfDayEnd', 'Half day ends', 'Time out filled in for a half day.'],
             ] as const).map(([key, label, hint]) => (
               <div key={key}>
@@ -217,18 +217,8 @@ export function SettingsPage() {
           ) : (
             <p className="rounded-xl bg-stone-50 px-3 py-2.5 text-sm text-stone-600">
               {overtimeRuleText(otRule)}. Someone who works {formatTime(crewHours.start)} to 07:30 PM gets {formatOt(otExample)} of overtime, {formatCurrency(overtimePay(otExample, otRule))}.
-              A change counts from the day you save it. Earlier days keep the hours and rate they had.
+              A change counts from the day you save it.
             </p>
-          )}
-          {otPast.length > 0 && (
-            <div>
-              <p className="label mb-2">Earlier rules</p>
-              <ul className="space-y-1 text-sm text-stone-600">
-                {[...otPast].reverse().map((p) => (
-                  <li key={p.until}>Up to {formatDateLong(p.until)}: {overtimeRuleText(p)}</li>
-                ))}
-              </ul>
-            </div>
           )}
         </div>
       </Section>}

@@ -1138,8 +1138,8 @@ export interface Settings {
    */
   workHours: WorkHours
   /**
-   * The same for the site crew: execution workers and foremen. Time they work
-   * before `start` or after `end` is overtime.
+   * The same for the site crew: execution workers and foremen. A day that runs
+   * longer than `start` to `end` is overtime past that length.
    */
   crewHours: WorkHours
   /** Paid for each hour of the crew's overtime, on top of their wage or salary. */

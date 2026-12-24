@@ -7,13 +7,19 @@ import { MEP_LABELS, MEP_SERVICES, type Project } from '../../domain/types'
 import {
   PageHeader, Section, StatusBadge, SiteName, EmptyState, Badge, ProgressBar,
 } from '../../components/ui'
+import { Icon } from '../../components/Icon'
 import { isConfirmed } from '../../domain/projectInfo'
+import { isBlankDraft } from '../../domain/workers'
+import { usePermissions } from '../../state/permissions'
 
 /** Site-oriented view of every project carrying the execution module. */
 export function ExecutionProjects() {
   const db = useDb()
+  const canOpenReports = usePermissions().canView('Daily Reports')
   const live = db.projects.filter((p) => isConfirmed(p) && p.services.execution && p.status !== 'Completed')
-  const lastReport = (p: Project) => db.reports.filter((r) => r.projectId === p.id).reduce((m, r) => (r.date > m ? r.date : m), '')
+  // A draft with nothing in it is a form opened on site, not a report.
+  const reportsOf = (p: Project) => db.reports.filter((r) => r.projectId === p.id && !isBlankDraft(r))
+  const lastReport = (p: Project) => reportsOf(p).reduce((m, r) => (r.date > m ? r.date : m), '')
   const { sort, control: sortControl } = useSort<Project>('execution-projects', [
     { key: 'name', label: 'Project', value: (p) => p.name },
     { key: 'site', label: 'Site', value: (p) => p.siteLocation },
@@ -44,9 +50,9 @@ export function ExecutionProjects() {
               .filter((a) => a.projectId === project.id)
               .map((a) => db.employees.find((e) => e.id === a.foremanId)?.name)
               .filter(Boolean)
-            const todaysReport = db.reports.find(
-              (r) => r.projectId === project.id && r.date === today(),
-            )
+            const reports = reportsOf(project)
+            // Each foreman on the site files their own.
+            const todaysReports = reports.filter((r) => r.date === today())
             const openIssues = db.issues.filter(
               (i) => i.projectId === project.id && i.status === 'Open',
             )
@@ -56,7 +62,7 @@ export function ExecutionProjects() {
             const overall = progress.execution?.overall ?? 0
             const mepServices = MEP_SERVICES.filter((s) => project.execution.mep.services[s]).map((s) => MEP_LABELS[s])
             const daysLeft = daysBetween(today(), project.expectedCompletion)
-            const last = lastReport(project)
+            const last = reports.reduce<typeof reports[number] | undefined>((m, r) => (!m || r.date > m.date ? r : m), undefined)
 
             return (
               <article key={project.id} className="card flex flex-col overflow-hidden">
@@ -116,7 +122,7 @@ export function ExecutionProjects() {
                 )}
                 {/* Keeps the footer at the bottom when cards in a row differ in height. */}
                 <div className="mt-5" />
-                <dl className="mt-auto grid grid-cols-2 gap-x-4 gap-y-3 border-t border-stone-100 bg-stone-50/60 px-5 py-4 text-sm">
+                <dl className="mt-auto grid grid-cols-3 gap-x-4 gap-y-3 border-t border-stone-100 bg-stone-50/60 px-5 py-4 text-sm">
                   <div className="min-w-0">
                     <dt className="label">Foreman</dt>
                     <dd className="mt-0.5 truncate text-stone-700">{foremen.join(', ') || <Link to={`/projects/${project.id}`} className="font-semibold text-amber-700 hover:text-amber-800">Assign</Link>}</dd>
@@ -131,21 +137,48 @@ export function ExecutionProjects() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="label">Today's Report</dt>
-                    <dd className="mt-0.5">
-                      {todaysReport
-                        ? <StatusBadge status={todaysReport.status} />
-                        : <span className="text-stone-400">Not filed</span>}
-                      {last && !todaysReport && <span className="block text-xs text-stone-400">Last {formatDate(last)}</span>}
-                    </dd>
-                  </div>
-                  <div>
                     <dt className="label">Open Issues</dt>
                     <dd className="mt-0.5">
                       {openIssues.length ? <Badge tone="red">{openIssues.length}</Badge> : <span className="text-stone-400">None</span>}
                     </dd>
                   </div>
                 </dl>
+                <div className="divide-y divide-stone-100 border-t border-stone-100">
+                  {todaysReports.map((report) => {
+                    const row = (
+                      <>
+                        <Icon name="doc" className="h-4 w-4 shrink-0" />
+                        <span className="shrink-0 font-semibold">Today's report</span>
+                        {todaysReports.length > 1 && (
+                          <span className="min-w-0 truncate text-stone-500">{db.employees.find((e) => e.id === report.foremanId)?.name}</span>
+                        )}
+                        <span className="ml-auto shrink-0"><StatusBadge status={report.status} /></span>
+                      </>
+                    )
+                    return canOpenReports ? (
+                      <Link
+                        key={report.id} to={`/daily-reports/${report.id}`}
+                        className="flex items-center gap-2 px-5 py-3 text-sm text-brand-700 transition-colors hover:bg-brand-50 hover:text-brand-800"
+                      >
+                        {row}
+                        <Icon name="chevron" className="h-4 w-4 shrink-0" />
+                      </Link>
+                    ) : (
+                      <div key={report.id} className="flex items-center gap-2 px-5 py-3 text-sm text-stone-700">{row}</div>
+                    )
+                  })}
+                  {todaysReports.length === 0 && (
+                    <div className="flex items-center gap-2 px-5 py-3 text-sm text-stone-400">
+                      <Icon name="doc" className="h-4 w-4 shrink-0" />
+                      <span>Today's report not filed</span>
+                      {last && (canOpenReports ? (
+                        <Link to={`/daily-reports/${last.id}`} className="ml-auto shrink-0 text-xs font-semibold text-brand-700 hover:text-brand-800">
+                          Last: {formatDate(last.date)}
+                        </Link>
+                      ) : <span className="ml-auto shrink-0 text-xs">Last: {formatDate(last.date)}</span>)}
+                    </div>
+                  )}
+                </div>
               </article>
             )
           })}
