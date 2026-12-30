@@ -16,7 +16,7 @@ import { ProjectChat } from '../../components/ProjectChat'
 import { unreadRemarks } from '../../domain/chat'
 import { computeProgress, projectType } from '../../domain/progress'
 import { formatCurrency, formatDate, today } from '../../domain/format'
-import { MEP_LABELS, MEP_SERVICES, PHASE_LABELS, TASK_STATUS_LABELS, type PhaseKey, type Task, type TaskStatus } from '../../domain/types'
+import { DESIGN_PHASES, MEP_LABELS, MEP_SERVICES, PHASE_LABELS, TASK_STATUS_LABELS, type PhaseKey, type Task, type TaskStatus } from '../../domain/types'
 import { clientDocProgress } from '../../domain/clientDocs'
 import { formatArea } from '../../domain/projectInfo'
 import { partyOf } from '../../domain/party'
@@ -35,7 +35,9 @@ import { RepeaterView } from '../../components/RepeaterList'
 import { Icon } from '../../components/Icon'
 import { PeoplePicker } from '../../components/PeoplePicker'
 import { PaymentSchedule, WorkflowTab } from './WorkflowTab'
-import { nextStep, workflowFor } from '../../domain/workflow'
+import { designReceived, nextStep, workflowFor } from '../../domain/workflow'
+import { contractValue } from '../../domain/money'
+import { useMoney } from '../../state/money'
 
 type Tab = 'overview' | 'workflow' | 'remarks' | 'phases' | 'tasks' | 'documents' | 'brief' | 'reports' | 'commercial' | 'accounts' | 'maintenance' | 'history'
 
@@ -67,6 +69,7 @@ export function ProjectDetail() {
   const [reassigning, setReassigning] = useState<Task | null>(null)
   const [viewingTask, setViewingTask] = useState<Task | null>(null)
 
+  const { levelFor } = useMoney()
   const project = db.projects.find((p) => p.id === projectId)
   if (!project) {
     return <EmptyState title="Project not found." hint="It may have been removed." />
@@ -79,7 +82,7 @@ export function ProjectDetail() {
   const progress = computeProgress(project)
   const tasks = db.tasks.filter((t) => t.projectId === project.id)
   const reports = db.reports.filter((r) => r.projectId === project.id)
-  const requests = db.paymentRequests.filter((r) => r.projectId === project.id)
+  const allRequests = db.paymentRequests.filter((r) => r.projectId === project.id)
   const payments = db.payments.filter((p) => p.projectId === project.id)
   const maintenance = db.maintenance.filter((m) => m.projectId === project.id)
   const received = payments.reduce((sum, p) => sum + p.amount, 0)
@@ -103,8 +106,14 @@ export function ProjectDetail() {
   const brief = briefFor(db.clientBriefs, project.id)
   const canEditTask = (t: Task) => can('Tasks', 'edit') || t.assigneeId === user.id
   const steps = workflowFor(project)
-  // Budget, values and payments are Accounts' business.
-  const canSeeMoney = can('Accounts', 'view')
+  // Budget, values and payments are Accounts' business. Those given design accounts see them on
+  // design projects: only the design side when the project carries more than design.
+  const money = levelFor(project)
+  const canSeeMoney = money === 'all'
+  const designOnly = money === 'design'
+  const contract = contractValue(project, money)
+  const requests = designOnly ? allRequests.filter((r) => (DESIGN_PHASES as readonly PhaseKey[]).includes(r.phase as PhaseKey)) : allRequests
+  const collected = designOnly ? designReceived(project, db.settings, received) : received
   const next = nextStep(project)
 
   const tabs: { key: Tab; label: string; count?: number }[] = [
@@ -121,7 +130,7 @@ export function ProjectDetail() {
         ]
       : []),
     ...(docs.length ? [{ key: 'commercial' as Tab, label: docs.join(' & '), count: db.quotations.filter((q) => q.projectId === project.id && docs.includes(q.kind)).length }] : []),
-    ...(canSeeMoney ? [{ key: 'accounts' as Tab, label: 'Accounts' }] : []),
+    ...(money !== 'none' ? [{ key: 'accounts' as Tab, label: 'Accounts' }] : []),
     ...(maintenance.length || project.services.amc ? [{ key: 'maintenance' as Tab, label: 'AMC', count: maintenance.length || undefined }] : []),
     { key: 'history', label: 'History' },
   ]
@@ -208,7 +217,9 @@ export function ProjectDetail() {
                       ['Received', formatCurrency(received)],
                       ['Client Budget', project.budget ? formatCurrency(project.budget) : <span key="b" className="text-stone-400">Not recorded</span>],
                     ]
-                  : []),
+                  : designOnly
+                    ? [['Design Contract Value', contract ? formatCurrency(contract) : <span key="dv" className="text-stone-400">Not set</span>]]
+                    : []),
                 ['Proposed Fee Basis', project.feeBasis ?? <span key="f" className="text-stone-400">Not set</span>],
                 ['Next Action', project.nextAction ?? <span key="n" className="text-stone-400">Not set</span>],
                 ...(project.services.design
@@ -490,14 +501,14 @@ export function ProjectDetail() {
         </Section>
       )}
 
-      {tab === 'accounts' && canSeeMoney && (
+      {tab === 'accounts' && money !== 'none' && (
         <div className="grid gap-6 lg:grid-cols-3">
-          <Section title="Financial Summary">
+          <Section title="Financial Summary" description={designOnly ? 'The design side of this project.' : undefined}>
             <dl className="space-y-3 px-5 py-5">
               {[
-                ['Project Value', formatCurrency(project.value)],
-                ['Received', formatCurrency(received)],
-                ['Outstanding', formatCurrency(project.value - received)],
+                [designOnly ? 'Design Contract Value' : 'Project Value', contract === undefined ? 'Not set' : formatCurrency(contract)],
+                ['Received', formatCurrency(collected)],
+                ['Outstanding', contract === undefined ? '—' : formatCurrency(contract - collected)],
               ].map(([label, value]) => (
                 <div key={label} className="flex justify-between">
                   <dt className="text-sm text-stone-500">{label}</dt>
@@ -505,7 +516,7 @@ export function ProjectDetail() {
                 </div>
               ))}
               <div className="pt-2">
-                <ProgressBar value={project.value ? (received / project.value) * 100 : 0} />
+                <ProgressBar value={contract ? (collected / contract) * 100 : 0} />
               </div>
             </dl>
           </Section>
@@ -529,7 +540,7 @@ export function ProjectDetail() {
 
           {(project.services.design || project.services.execution) && (
             <PaymentSchedule
-              project={project} received={received} canEdit={can('Accounts', 'edit')}
+              project={project} received={received} designOnly={designOnly} canEdit={can('Accounts', 'edit')}
               canRecord={can('Accounts', 'create')} canRemove={can('Accounts', 'delete')}
             />
           )}

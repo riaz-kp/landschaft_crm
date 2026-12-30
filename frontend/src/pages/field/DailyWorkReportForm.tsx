@@ -15,7 +15,7 @@ import { PhotoGrid } from '../../components/PhotoGrid'
 import { TimeInput } from '../../components/TimeInput'
 import { Icon } from '../../components/Icon'
 import { directionsUrl } from '../../components/mapLinks'
-import { ProgressBar, SiteName, StatusBadge } from '../../components/ui'
+import { ConfirmDialog, ProgressBar, SiteName, StatusBadge } from '../../components/ui'
 import { taAmount, taRuleText } from '../../domain/ta'
 
 function FormSection({
@@ -78,6 +78,7 @@ export function DailyWorkReportForm({ editId }: {
   const [draft, setDraft] = useState<DailyWorkReport | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [adjustTimes, setAdjustTimes] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   // Open the report being corrected, or today's report for this foreman and site.
   useEffect(() => {
@@ -492,10 +493,13 @@ export function DailyWorkReportForm({ editId }: {
       </FormSection>
 
       {office ? (
-        <div className="sticky bottom-4 z-10 -mx-1 flex items-center gap-3 rounded-2xl border border-stone-200 bg-white/95 p-3 shadow-lift backdrop-blur">
+        <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 lg:bottom-4 -mx-1 flex items-center gap-3 rounded-2xl border border-stone-200 bg-white/95 p-3 shadow-lift backdrop-blur">
           <span className="min-w-0 flex-1 text-xs text-stone-500">
             Correcting {foremanName}'s report of {formatDate(draft.date)}. Changes save as you go; the status stays <strong className="font-semibold text-stone-700">{draft.status}</strong>.
           </span>
+          <button onClick={() => setDeleting(true)} className="btn-danger shrink-0 px-3 py-2.5" aria-label="Delete this report">
+            <Icon name="trash" className="h-4 w-4" /> <span className="hidden sm:inline">Delete</span>
+          </button>
           <button onClick={() => navigate(backTo)} className="btn-primary shrink-0 px-5 py-2.5">Done</button>
         </div>
       ) : locked ? (
@@ -541,6 +545,26 @@ export function DailyWorkReportForm({ editId }: {
             </button>
           </div>
         </div>
+      )}
+
+      {deleting && (
+        <ConfirmDialog
+          title="Delete this daily report?"
+          confirmLabel="Delete report"
+          onClose={() => setDeleting(false)}
+          onConfirm={() => { api.reports.remove(draft.id, user.id); navigate('/daily-reports', { replace: true }) }}
+          message={<>
+            <p>
+              <strong className="font-semibold text-stone-800">{foremanName}'s report of {formatDate(draft.date)}</strong> for {project.name} is
+              removed for good, with its photos and any issues it raised.
+            </p>
+            {totalPresent > 0 && (
+              <p className="mt-2">
+                The {totalPresent} worker{totalPresent === 1 ? '' : 's'} marked present on it lose{totalPresent === 1 ? 's' : ''} that day's attendance, unless it is also marked in the register or on another report.
+              </p>
+            )}
+          </>}
+        />
       )}
     </div>
   )

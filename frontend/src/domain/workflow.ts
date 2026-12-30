@@ -225,6 +225,13 @@ export function withCollection(rows: ScheduleRow[], received: number): Collectio
   })
 }
 
+/** How much of what the client paid went to the design slabs, which are filled before the execution ones. */
+export function designReceived(project: Project, settings: Settings, received: number): number {
+  return withCollection(paymentSchedule(project, settings), received)
+    .filter((row) => row.stage === 'Design')
+    .reduce((sum, row) => sum + ((row.amount ?? 0) - (row.outstanding ?? 0)), 0)
+}
+
 /** The dashboard figure: design plus execution when either is set, else the value as entered. */
 /** "Softscape ₹2,00,000 · Hardscape ₹1,50,000" — the parts given, in the usual order. */
 export function describeSplit(split: Project['executionSplit']): string {

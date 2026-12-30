@@ -5,7 +5,7 @@ import { useDb } from '../../state/useDb'
 import { useSession } from '../../state/session'
 import { formatCurrency, formatDate, today } from '../../domain/format'
 import type { ID, Payment, Project } from '../../domain/types'
-import { canTickStep, describeSplit, holders, nextStep, paymentSchedule, withCollection, workflowFor, type CollectionRow, type WorkflowStep } from '../../domain/workflow'
+import { canTickStep, describeSplit, designReceived, holders, nextStep, paymentSchedule, withCollection, workflowFor, type CollectionRow, type WorkflowStep } from '../../domain/workflow'
 import { Badge, ConfirmDialog, EmptyState, Field, Modal, ProgressBar, Section, Table } from '../../components/ui'
 import { Icon } from '../../components/Icon'
 import { MoneyFields, forServices, moneyFields, moneyOf, moneyProblem } from './ProjectIntake'
@@ -211,8 +211,10 @@ function NextStepCard({ step, number, owners, told, allowed, flash, onDone, list
  * the values Accounts set, and the payments the client has made. Recording a
  * payment sets it against the slabs in order and tells the people concerned.
  */
-export function PaymentSchedule({ project, received, canEdit, canRecord, canRemove }: {
+export function PaymentSchedule({ project, received, canEdit, canRecord, canRemove, designOnly = false }: {
   project: Project; received: number; canEdit: boolean; canRecord: boolean; canRemove: boolean
+  /** Only the design value and slabs: the reader does not see the execution side. */
+  designOnly?: boolean
 }) {
   const db = useDb()
   const { user } = useSession()
@@ -220,7 +222,8 @@ export function PaymentSchedule({ project, received, canEdit, canRecord, canRemo
   // A slab being paid for, or 'any' for a payment not tied to one.
   const [recording, setRecording] = useState<CollectionRow | 'any' | null>(null)
   const [removing, setRemoving] = useState<Payment | null>(null)
-  const rows = withCollection(paymentSchedule(project, db.settings), received)
+  // Collected is worked out over every slab first, so the design ones read the same for everyone.
+  const rows = withCollection(paymentSchedule(project, db.settings), received).filter((r) => !designOnly || r.stage === 'Design')
   const dueSoFar = rows.filter((r) => r.reached).reduce((s, r) => s + (r.amount ?? 0), 0)
   const payments = db.payments.filter((p) => p.projectId === project.id).sort((a, b) => b.date.localeCompare(a.date))
   const staffName = (id?: ID) => (id ? db.employees.find((e) => e.id === id)?.name : undefined) ?? '—'
@@ -228,7 +231,9 @@ export function PaymentSchedule({ project, received, canEdit, canRecord, canRemo
   return (
     <Section
       title="Payment Schedule"
-      description="Slabs from Settings, applied to the design and execution values Accounts fixed for this project. What the client has paid is set against them in order."
+      description={designOnly
+        ? 'The design slabs, applied to the design value Accounts fixed for this project, and what the client has paid towards them.'
+        : 'Slabs from Settings, applied to the design and execution values Accounts fixed for this project. What the client has paid is set against them in order.'}
       className="lg:col-span-3"
       actions={(canEdit || canRecord) && (
         <div className="flex gap-2">
@@ -238,19 +243,22 @@ export function PaymentSchedule({ project, received, canEdit, canRecord, canRemo
       )}
     >
       <dl className="grid gap-4 border-b border-stone-100 px-5 py-4 sm:grid-cols-4">
-        {[
+        {(designOnly ? [
+          ['Design Value', project.designValue ? formatCurrency(project.designValue) : 'Not set'],
+          ['Due so far / Received', `${formatCurrency(dueSoFar)} / ${formatCurrency(designReceived(project, db.settings, received))}`],
+        ] : [
           ['Client Budget', project.budget ? formatCurrency(project.budget) : '—'],
           ['Design Value', project.services.design ? (project.designValue ? formatCurrency(project.designValue) : 'Not set') : '—'],
           ['Execution Value', project.services.execution ? (project.executionValue ? formatCurrency(project.executionValue) : 'Not set') : '—'],
           ['Due so far / Received', `${formatCurrency(dueSoFar)} / ${formatCurrency(received)}`],
-        ].map(([label, value]) => (
+        ]).map(([label, value]) => (
           <div key={label}>
             <dt className="label">{label}</dt>
             <dd className="mt-1 text-sm font-semibold tabular-nums text-stone-900">{value}</dd>
           </div>
         ))}
       </dl>
-      {project.services.execution && describeSplit(project.executionSplit) && (
+      {!designOnly && project.services.execution && describeSplit(project.executionSplit) && (
         <p className="border-b border-stone-100 px-5 py-2.5 text-sm text-stone-600">
           <span className="label mr-2">Execution split</span>
           <span className="tabular-nums">{describeSplit(project.executionSplit)}</span>
@@ -282,7 +290,7 @@ export function PaymentSchedule({ project, received, canEdit, canRecord, canRemo
         </Table>
       )}
 
-      <div className="border-t border-stone-100">
+      {!designOnly && <div className="border-t border-stone-100">
         <p className="px-5 pb-1 pt-4 text-xs font-bold uppercase tracking-wider text-stone-400">Payments received</p>
         {payments.length === 0 ? (
           <p className="px-5 pb-4 text-sm text-stone-500">Nothing recorded yet.</p>
@@ -306,7 +314,7 @@ export function PaymentSchedule({ project, received, canEdit, canRecord, canRemo
             ))}
           </Table>
         )}
-      </div>
+      </div>}
 
       {editing && <ValuesModal project={project} onClose={() => setEditing(false)} />}
       {recording && <RecordPaymentModal project={project} row={recording === 'any' ? undefined : recording} onClose={() => setRecording(null)} />}

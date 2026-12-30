@@ -21,10 +21,15 @@ export function weekLabel(week: DateRange): string {
   return `${start} – ${formatDateLong(week.to)}`
 }
 
-/** Steps through weeks (Monday to Sunday, or from `weekStart`), with shortcuts for this week and last week. */
-export function WeekPicker({ week, onChange, weekStart = 1 }: { week: DateRange; onChange: (week: DateRange) => void; weekStart?: number }) {
+/**
+ * Steps through weeks (Monday to Sunday, or from `weekStart`), with shortcuts for
+ * this week and last week, or next week where the page is for planning (`ahead`).
+ */
+export function WeekPicker({ week, onChange, weekStart = 1, ahead = false }: {
+  week: DateRange; onChange: (week: DateRange) => void; weekStart?: number; ahead?: boolean
+}) {
   const thisWeek = weekOf(today(), weekStart)
-  const lastWeek = weekOf(addDays(thisWeek.from, -7), weekStart)
+  const otherWeek = weekOf(addDays(thisWeek.from, ahead ? 7 : -7), weekStart)
   const shortcut = (label: string, target: DateRange) => (
     <button
       type="button"
@@ -47,7 +52,7 @@ export function WeekPicker({ week, onChange, weekStart = 1 }: { week: DateRange;
         </button>
       </div>
       {shortcut('This week', thisWeek)}
-      {shortcut('Last week', lastWeek)}
+      {shortcut(ahead ? 'Next week' : 'Last week', otherWeek)}
       <input
         type="date"
         className="input w-auto py-1.5"

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import { useDb } from '../../state/useDb'
 import { useSession } from '../../state/session'
+import { usePermissions } from '../../state/permissions'
 import { addDays, formatDate, formatDateLong, today } from '../../domain/format'
 import {
   DESIGN_PHASES, EXECUTION_PHASES, PHASE_LABELS, TASK_STATUS_LABELS, type PhaseKey, type Task, type TaskPriority, type TaskStatus,
@@ -488,4 +489,27 @@ export function TaskDrawer({
       </div>
     </Drawer>
   )
+}
+
+/**
+ * Opens tasks in the reading panel from any page that lists them, so the
+ * status, the progress and the daily update are one click away. Whoever the
+ * task is given to can always change it. Render `drawer` once on the page.
+ */
+export function useTaskDrawer() {
+  const db = useDb()
+  const { user } = useSession()
+  const { can } = usePermissions()
+  const [openId, setOpenId] = useState<string | null>(null)
+  const task = openId ? db.tasks.find((t) => t.id === openId) : undefined
+  return {
+    openTask: (id: string) => setOpenId(id),
+    drawer: task ? (
+      <TaskDrawer
+        key={task.id} taskId={task.id}
+        canEdit={can('Tasks', 'edit') || task.assigneeId === user.id}
+        onClose={() => setOpenId(null)}
+      />
+    ) : null,
+  }
 }

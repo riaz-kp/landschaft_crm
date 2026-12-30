@@ -91,7 +91,7 @@ export function Leads() {
     { key: 'status', label: 'Status', value: (l) => STATUSES.indexOf(l.status) },
     { key: 'source', label: 'Source', value: (l) => sourceText(l) },
     { key: 'location', label: 'Location', value: (l) => l.location },
-    { key: 'owner', label: 'Owner', value: (l) => ownerName(l.ownerId) },
+    { key: 'owner', label: 'Attendee', value: (l) => ownerName(l.ownerId) },
   ])
   const q = query.trim().toLowerCase()
   const leads = sort(db.leads.filter((l) =>
@@ -161,7 +161,7 @@ export function Leads() {
         {leads.length === 0 ? (
           <EmptyState title="No leads match." icon="users" />
         ) : (
-          <Table head={['Lead', 'Location', 'Source', 'Requirement', 'Owner', 'Status', '', '']}>
+          <Table head={['Lead', 'Location', 'Source', 'Requirement', 'Attendee', 'Status', '', '']}>
             {leads.map((lead) => (
               <tr key={lead.id} className="row-hover">
                 <td className="td">
@@ -334,7 +334,7 @@ function LeadDrawer({
             </span>
           ))}
           {row('Source', <span className="flex flex-col items-end gap-0.5"><Badge tone="stone">{lead.source}</Badge>{lead.sourceDetail && <span className="text-xs text-stone-500">{lead.sourceDetail}</span>}</span>)}
-          {row('Owner', owner?.name ?? '—')}
+          {row('Attendee', owner?.name ?? '—')}
         </dl>
 
         <div>
@@ -795,13 +795,13 @@ function LeadFormModal({ lead, onClose }: { lead?: Lead; onClose: () => void }) 
               {STATUSES.map((s) => <option key={s}>{s}</option>)}
             </select>
           </Field>
-          <Field label="Owner">
+          <Field label="Attendee">
             <SearchSelect
               value={form.ownerId}
               onChange={(ownerId) => set({ ownerId })}
               options={employeeOptions(db.employees.filter((e) => e.role !== 'foreman' && e.role !== 'super_admin'))}
               searchPlaceholder="Search people"
-              title="Owner"
+              title="Attendee"
             />
           </Field>
         </div>

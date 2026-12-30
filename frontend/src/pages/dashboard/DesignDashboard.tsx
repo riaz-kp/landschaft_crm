@@ -10,11 +10,13 @@ import {
   PageHeader, Section, StatTile, StatusBadge, Table, EmptyState, ProgressBar,
 } from '../../components/ui'
 import { isConfirmed } from '../../domain/projectInfo'
+import { useTaskDrawer } from '../tasks/TaskForm'
 
 /** Design Director / PM / team member view. */
 export function DesignDashboard() {
   const db = useDb()
   const { user, roleKey } = useSession()
+  const { openTask, drawer } = useTaskDrawer()
 
   const designProjects = db.projects.filter((p) => isConfirmed(p) && p.services.design && p.status !== 'Completed')
   // A PM or team member only sees what is actually theirs.
@@ -124,9 +126,11 @@ export function DesignDashboard() {
             ) : (
               <ul className="divide-y divide-stone-100">
                 {myTasks.slice(0, 5).map((task) => (
-                  <li key={task.id} className="px-5 py-3">
-                    <p className="text-sm font-medium text-stone-800">{task.title}</p>
-                    <p className="mt-0.5 text-xs text-stone-400">Due {formatDate(task.dueDate)}</p>
+                  <li key={task.id}>
+                    <button type="button" onClick={() => openTask(task.id)} className="block w-full px-5 py-3 text-left hover:bg-stone-50" title="Open the task to add a daily update">
+                      <span className="block text-sm font-medium text-stone-800">{task.title}</span>
+                      <span className="mt-0.5 block text-xs text-stone-400">Due {formatDate(task.dueDate)}</span>
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -134,6 +138,7 @@ export function DesignDashboard() {
           </Section>
         </div>
       </div>
+      {drawer}
     </div>
   )
 }

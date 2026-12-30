@@ -166,6 +166,7 @@ export const NAV: NavSection[] = [
     icon: 'camera',
     children: [
       { label: 'Reports', path: '/daily-reports' },
+      { label: 'Foremen & Sites', path: '/daily-reports/foremen' },
       { label: 'Site Photos', path: '/daily-reports/photos', module: 'Gallery' },
     ],
   },

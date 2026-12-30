@@ -14,6 +14,9 @@ import {
 } from '../../components/ui'
 import { ProgressSummary } from '../../components/ProjectProgress'
 import { PositioningBadge } from './ProjectScope'
+import { ContractValue } from './ContractValue'
+import { contractValue } from '../../domain/money'
+import { useMoney } from '../../state/money'
 
 const COPY = {
   all: {
@@ -37,8 +40,10 @@ const COPY = {
 export function ProjectList({ scope }: { scope: 'all' | 'design' | 'execution' | 'amc' }) {
   const db = useDb()
   const { can } = usePermissions()
-  // Values are Accounts' business; other roles see the projects without them.
-  const canSeeMoney = can('Accounts', 'view')
+  // Values are Accounts' business, and design projects' for those given design accounts; others see the projects without them.
+  const { everything, some, levelFor } = useMoney()
+  const canSeeMoney = scope === 'execution' ? everything : some
+  const valueOf = (p: Project) => contractValue(p, levelFor(p))
   const [category, setCategory] = useState<ProjectCategory | 'all'>('all')
   // Design projects filter on the client approving the scope. Execution has no such filter:
   // its projects are there because their quotation was approved.
@@ -59,7 +64,7 @@ export function ProjectList({ scope }: { scope: 'all' | 'design' | 'execution' |
     { key: 'progress', label: 'Progress', value: (p) => computeProgress(p).overall, dir: 'desc' },
     { key: 'manager', label: 'Manager', value: (p) => managerName(p.projectManagerId) },
     ...(scope === 'amc' ? [{ key: 'renewal', label: 'Renewal date', value: (p: Project) => amcFor(p)?.renewalDate }] : []),
-    ...(canSeeMoney ? [{ key: 'value', label: 'Value', value: (p: Project) => p.value, dir: 'desc' as const }] : []),
+    ...(canSeeMoney ? [{ key: 'value', label: 'Value', value: valueOf, dir: 'desc' as const }] : []),
   ]
   const { sort, control: sortControl } = useSort(`projects-${scope}`, sortOptions)
 
@@ -141,7 +146,7 @@ export function ProjectList({ scope }: { scope: 'all' | 'design' | 'execution' |
                   <span className="mt-0.5 flex flex-wrap gap-1"><Badge tone="stone">{projectType(project)}</Badge><PositioningBadge value={project.positioning} /></span>
                 </td>
                 <td className="td">{managerName(project.projectManagerId)}</td>
-                {canSeeMoney && <td className="td tabular-nums">{formatCurrency(project.value, true)}</td>}
+                {canSeeMoney && <td className="td tabular-nums"><ContractValue project={project} /></td>}
                 <td className="td"><ProgressSummary project={project} /></td>
                 <td className="td">
                   <div className="flex flex-wrap items-center gap-1">
