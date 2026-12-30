@@ -10,6 +10,8 @@ import { Icon } from '../../components/Icon'
 import { FieldCard } from '../../shells/FieldShell'
 import { SiteMap } from './SiteMap'
 import { SelfAttendanceCard } from '../../components/SelfAttendance'
+import { SiteTag } from '../../components/SiteTag'
+import { foremanSites, type SiteState } from '../../domain/sites'
 
 /**
  * Step one of the foreman flow: MY SITES → SELECT SITE → DAILY WORK REPORT.
@@ -20,11 +22,14 @@ export function MySites() {
   const { user } = useSession()
   const navigate = useNavigate()
   const [mapFor, setMapFor] = useState<string | null>(null)
+  const [tab, setTab] = useState<SiteState>('Live')
 
-  const mine = db.siteAssignments.filter((a) => a.foremanId === user.id)
-
-  // A finished project still shows while the foreman is on its AMC team: maintenance goes on after handover.
-  const sites = db.projects.filter((p) => mine.some((a) => a.projectId === p.id && (a.amc || p.status !== 'Completed')))
+  const mine = foremanSites(db.siteAssignments, db.projects, user.id)
+  const live = mine.filter((s) => s.state === 'Live')
+  const finished = mine.filter((s) => s.state === 'Finished')
+  // The choice only shows once there is a finished site, so it is ignored without one.
+  const showing: SiteState = finished.length ? tab : 'Live'
+  const sites = showing === 'Live' ? live : finished
 
   return (
     <div>
@@ -35,33 +40,49 @@ export function MySites() {
 
       <SelfAttendanceCard className="mt-4" />
 
+      {finished.length > 0 && (
+        <div className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-stone-200/60 p-1" role="group" aria-label="Which sites">
+          {([['Live', live.length], ['Finished', finished.length]] as const).map(([key, count]) => (
+            <button
+              key={key} type="button" onClick={() => setTab(key)} aria-pressed={showing === key}
+              className={`rounded-lg py-2 text-sm font-semibold transition ${showing === key ? 'bg-white text-brand-800 shadow-sm' : 'text-stone-500'}`}
+            >
+              {key} <span className="tabular-nums opacity-60">{count}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
       <div className="mt-5 space-y-3">
-        {sites.map((site) => {
+        {sites.map((entry) => {
+          const site = entry.project
+          // Nothing more to report on a finished site: its remarks and map stay open.
+          const reporting = entry.state === 'Live'
           const report = db.reports.find(
             (r) => r.projectId === site.id && r.foremanId === user.id && r.date === today(),
           )
           const unread = unreadRemarks(db.projectMessages, db.chatReads, user.id, site.id)
           return (
             <div key={site.id} className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-card">
-              <button onClick={() => navigate(`/field/report/${site.id}`)} className="block w-full p-4 text-left">
+              <button onClick={() => navigate(`/field/report/${site.id}`)} disabled={!reporting} className="block w-full p-4 text-left">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-base font-semibold text-stone-900">
                       <SiteName name={site.siteLocation} />
                     </p>
                     <p className="mt-0.5 truncate text-sm text-stone-500">{site.name}</p>
-                    <p className="mt-2 text-xs font-medium text-stone-400">{site.code}</p>
+                    <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-medium text-stone-400"><SiteTag site={entry} /> {site.code}</p>
                   </div>
-                  <div className="flex shrink-0 flex-col items-end gap-2">
+                  {reporting && <div className="flex shrink-0 flex-col items-end gap-2">
                     {report ? (
                       <StatusBadge status={report.status} />
                     ) : (
                       <span className="text-xs font-medium text-stone-400">Not started</span>
                     )}
                     <Icon name="chevron" className="h-5 w-5 text-stone-300" />
-                  </div>
+                  </div>}
                 </div>
-                <div className="mt-3 flex gap-2">
+                {reporting && <div className="mt-3 flex gap-2">
                   {PHOTO_SESSIONS.map((session) => {
                     const done = report?.photos.some((p) => p.session === session)
                     return (
@@ -76,17 +97,17 @@ export function MySites() {
                       </span>
                     )
                   })}
-                </div>
+                </div>}
                 {report?.status === 'Sent Back' && report.reviewNote && (
                   <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">
                     <span className="font-semibold">Sent back:</span> {report.reviewNote}
                   </p>
                 )}
               </button>
-              <div className="grid grid-cols-3 border-t border-stone-100 text-sm font-semibold">
-                <button onClick={() => navigate(`/field/report/${site.id}`)} className="flex items-center justify-center gap-1.5 py-2.5 text-brand-700 hover:bg-stone-50">
+              <div className={`grid border-t border-stone-100 text-sm font-semibold ${reporting ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                {reporting && <button onClick={() => navigate(`/field/report/${site.id}`)} className="flex items-center justify-center gap-1.5 py-2.5 text-brand-700 hover:bg-stone-50">
                   <Icon name="doc" className="h-4 w-4" /> Report
-                </button>
+                </button>}
                 <button onClick={() => navigate(`/field/chat/${site.id}`)} className="flex items-center justify-center gap-1.5 border-l border-stone-100 py-2.5 text-stone-700 hover:bg-stone-50">
                   <Icon name="chat" className="h-4 w-4" /> Remarks
                   {unread > 0 && <span className="rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white">{unread}</span>}
@@ -111,7 +132,7 @@ export function MySites() {
         {sites.length === 0 && (
           <FieldCard>
             <p className="py-6 text-center text-sm text-stone-400">
-              No sites assigned to you at the moment.
+              {finished.length ? 'No live sites at the moment.' : 'No sites assigned to you at the moment.'}
             </p>
           </FieldCard>
         )}

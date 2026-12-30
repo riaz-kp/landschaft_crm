@@ -4,7 +4,7 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { useDb } from '../../state/useDb'
 import { computeProgress, projectType } from '../../domain/progress'
-import { formatCurrency, formatDate } from '../../domain/format'
+import { formatDate } from '../../domain/format'
 import type { Project, ProjectStatus } from '../../domain/types'
 import { PageHeader, Section, StatusBadge, Badge, ProgressBar, SearchInput, EmptyState, SiteName } from '../../components/ui'
 import { Icon } from '../../components/Icon'
@@ -13,6 +13,8 @@ import { escapeHtml, pinIcon } from '../../components/mapPins'
 import { SearchSelect } from '../../components/SearchSelect'
 import { clientOptions, employeeOptions } from '../../components/pickerOptions'
 import { isConfirmed } from '../../domain/projectInfo'
+import { useMoney } from '../../state/money'
+import { ContractValue } from './ContractValue'
 
 type Service = 'design' | 'execution' | 'amc'
 type ColourBy = 'status' | 'service'
@@ -41,6 +43,7 @@ function colourOf(p: Project, by: ColourBy): string {
  */
 export function ProjectsMap() {
   const db = useDb()
+  const { levelFor } = useMoney()
   const [services, setServices] = useState<Set<Service>>(new Set())
   const [statuses, setStatuses] = useState<Set<ProjectStatus>>(new Set(['Planning', 'In Progress', 'On Hold']))
   const [managerId, setManagerId] = useState('')
@@ -232,7 +235,7 @@ export function ProjectsMap() {
                 </div>
                 <dl className="grid grid-cols-2 gap-2 text-xs">
                   <div><dt className="text-stone-400">Manager</dt><dd className="font-medium text-stone-800">{db.employees.find((e) => e.id === selected.projectManagerId)?.name ?? '—'}</dd></div>
-                  <div><dt className="text-stone-400">Value</dt><dd className="font-medium text-stone-800">{formatCurrency(selected.value, true)}</dd></div>
+                  {levelFor(selected) !== 'none' && <div><dt className="text-stone-400">Value</dt><dd className="font-medium text-stone-800"><ContractValue project={selected} /></dd></div>}
                   <div><dt className="text-stone-400">Started</dt><dd className="font-medium text-stone-800">{formatDate(selected.startDate)}</dd></div>
                   <div><dt className="text-stone-400">Due</dt><dd className="font-medium text-stone-800">{formatDate(selected.expectedCompletion)}</dd></div>
                 </dl>

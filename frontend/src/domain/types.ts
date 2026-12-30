@@ -66,6 +66,11 @@ export interface Employee {
   responsibilities?: string[]
   /** Monthly salary in rupees — drives the pay summary on the foreman app and profile. */
   monthlySalary?: number
+  /**
+   * Sees the contract value and payments of design projects, though their role
+   * has no Accounts access. Given person by person. See domain/money.
+   */
+  designAccounts?: boolean
 }
 
 export type StaffAttendanceStatus = 'Present' | 'Half Day' | 'Leave' | 'Absent'
@@ -137,6 +142,7 @@ export interface Lead {
   /** Who sent the lead: the architect firm's name, or the person who referred them. */
   sourceDetail?: string
   status: LeadStatus
+  /** The person attending to the lead. The screens call them the attendee. */
   ownerId: ID
   requirement: string
   createdAt: string

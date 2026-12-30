@@ -24,6 +24,7 @@ const DesignPhasePage = lazy(() => import('./pages/design/DesignPhasePage').then
 const Materials = lazy(() => import('./pages/materials/Materials').then((m) => ({ default: m.Materials })))
 const ExecutionProjects = lazy(() => import('./pages/execution/ExecutionProjects').then((m) => ({ default: m.ExecutionProjects })))
 const ExecutionPhasePage = lazy(() => import('./pages/execution/ExecutionPhasePage').then((m) => ({ default: m.ExecutionPhasePage })))
+const ForemanSites = lazy(() => import('./pages/execution/ForemanSites').then((m) => ({ default: m.ForemanSites })))
 const DailyWorkReports = lazy(() => import('./pages/execution/DailyWorkReports').then((m) => ({ default: m.DailyWorkReports })))
 const ReportReview = lazy(() => import('./pages/execution/ReportReview').then((m) => ({ default: m.ReportReview })))
 const AmcContracts = lazy(() => import('./pages/amc/AmcContracts').then((m) => ({ default: m.AmcContracts })))
@@ -155,6 +156,7 @@ export function App() {
           <Route path="/execution/mep" element={<ExecutionPhasePage phase="mep" />} />
           <Route path="/daily-reports" element={<DailyWorkReports />} />
           <Route path="/daily-reports/photos" element={<Gallery />} />
+          <Route path="/daily-reports/foremen" element={<ForemanSites />} />
           <Route path="/daily-reports/:reportId" element={<ReportReview />} />
           <Route path="/daily-reports/:reportId/edit" element={<ReportEdit />} />
           {/* Old addresses, from links and notifications sent before Daily Reports had its own section. */}

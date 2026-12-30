@@ -7,10 +7,12 @@ import { PHASE_LABELS, TASK_STATUS_LABELS, type Employee } from '../../domain/ty
 import {
   Section, Table, EmptyState, StatTile, StatusBadge, SiteName, ProgressBar, Badge,
 } from '../../components/ui'
+import { useTaskDrawer } from '../tasks/TaskForm'
 
 /** Everything an employee has been given or has done, across the system. */
 export function EmployeeWorks({ employee }: { employee: Employee }) {
   const db = useDb()
+  const { openTask, drawer } = useTaskDrawer()
 
   const tasks = db.tasks
     .filter((t) => t.assigneeId === employee.id)
@@ -47,7 +49,9 @@ export function EmployeeWorks({ employee }: { employee: Employee }) {
               const overdue = task.status !== 'Done' && task.dueDate < today()
               return (
                 <tr key={task.id} className="row-hover">
-                  <td className="td font-medium text-stone-900">{task.title}</td>
+                  <td className="td">
+                    <button type="button" onClick={() => openTask(task.id)} className="text-left font-medium text-stone-900 hover:text-brand-700">{task.title}</button>
+                  </td>
                   <td className="td">
                     <Link to={`/projects/${task.projectId}`} className="hover:text-brand-700">{projectName(task.projectId)}</Link>
                   </td>
@@ -144,6 +148,7 @@ export function EmployeeWorks({ employee }: { employee: Employee }) {
           </Table>
         </Section>
       )}
+      {drawer}
     </div>
   )
 }

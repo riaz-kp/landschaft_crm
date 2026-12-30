@@ -218,7 +218,7 @@ export function ReportsPage() {
             { header: 'Location', value: (l: Lead) => l.location, width: 18 },
             { header: 'Source', value: (l: Lead) => l.source, width: 12 },
             { header: 'Status', value: (l: Lead) => l.status, width: 12 },
-            { header: 'Owner', value: (l: Lead) => personName(l.ownerId), width: 14 },
+            { header: 'Attendee', value: (l: Lead) => personName(l.ownerId), width: 14 },
             { header: 'Requirement', value: (l: Lead) => l.requirement, width: 44 },
           ],
         }),

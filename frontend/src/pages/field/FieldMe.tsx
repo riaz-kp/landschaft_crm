@@ -12,6 +12,7 @@ import { BLOOD_GROUPS } from '../../domain/types'
 import { Avatar, Badge, Field, SiteName } from '../../components/ui'
 import { Icon } from '../../components/Icon'
 import { PhoneWhatsAppFields } from '../../components/ContactFields'
+import { foremanSites } from '../../domain/sites'
 import { ProjectChat } from '../../components/ProjectChat'
 import { storeProfilePhoto } from '../../components/imageResize'
 import { PersonAttendance } from '../employees/EmployeeAttendance'
@@ -187,11 +188,7 @@ export function FieldProfile() {
   const canChangePassword = usePermissions().can('Employees', 'edit')
   const photoRef = useRef<HTMLInputElement>(null)
   const manager = db.employees.find((e) => e.id === user.reportsTo)
-  const sites = db.siteAssignments
-    .filter((a) => a.foremanId === user.id)
-    .map((a) => ({ a, p: db.projects.find((p) => p.id === a.projectId) }))
-    .filter(({ a, p }) => p && (a.amc || p.status !== 'Completed'))
-    .map(({ p }) => p)
+  const sites = foremanSites(db.siteAssignments, db.projects, user.id).filter((s) => s.state === 'Live').map((s) => s.project)
 
   const choosePhoto = async (file?: File) => {
     if (file) api.employees.update(user.id, { photo: await storeProfilePhoto(file) })

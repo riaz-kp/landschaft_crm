@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { api } from '../../api/client'
 import { useDb } from '../../state/useDb'
-import { ROLES } from '../../domain/roles'
+import { usePermissions } from '../../state/permissions'
+import { ROLES, hasPermission } from '../../domain/roles'
 import { DEPARTMENTS, type Department, type Employee, type RoleKey } from '../../domain/types'
 import { Field, FormError, Modal } from '../../components/ui'
 import { PhoneWhatsAppFields } from '../../components/ContactFields'
@@ -22,6 +23,8 @@ export function EmployeeFormModal({
   employee, onClose, onSaved,
 }: { employee?: Employee; onClose: () => void; onSaved?: (employee: Employee) => void }) {
   const db = useDb()
+  // Only someone who sees Accounts themselves can let others see design projects' figures.
+  const canGiveAccounts = usePermissions().can('Accounts', 'view')
   const [form, setForm] = useState({
     name: employee?.name ?? '',
     designation: employee?.designation ?? '',
@@ -33,9 +36,15 @@ export function EmployeeFormModal({
     email: employee?.email ?? '',
     joinedOn: employee?.joinedOn ?? (employee ? '' : today()),
     monthlySalary: employee?.monthlySalary ? String(employee.monthlySalary) : '',
+    designAccounts: Boolean(employee?.designAccounts),
   })
   const [error, setError] = useState<string | null>(null)
   const set = (patch: Partial<typeof form>) => { setForm({ ...form, ...patch }); setError(null) }
+
+  // For the design team; a role that sees Accounts already sees everything.
+  const offersDesignAccounts = canGiveAccounts
+    && !hasPermission(db.settings.permissions, form.role, 'Accounts', 'view') && form.role !== 'foreman'
+    && (form.department === 'Design' || form.designAccounts)
 
   const save = () => {
     if (!form.name.trim()) return setError('Enter the employee’s name.')
@@ -53,6 +62,7 @@ export function EmployeeFormModal({
       email: form.email.trim(),
       joinedOn: form.joinedOn || undefined,
       monthlySalary: form.monthlySalary ? Math.max(0, Number(form.monthlySalary)) : undefined,
+      ...(canGiveAccounts ? { designAccounts: form.designAccounts || undefined } : {}),
     }
     if (employee) {
       api.employees.update(employee.id, values)
@@ -114,6 +124,20 @@ export function EmployeeFormModal({
             <input type="number" min={0} className="input" value={form.monthlySalary} placeholder="0" onChange={(e) => set({ monthlySalary: e.target.value })} />
           </Field>
         </div>
+        {offersDesignAccounts && (
+          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-stone-200 px-4 py-3">
+            <input
+              type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-brand-600"
+              checked={form.designAccounts} onChange={(e) => set({ designAccounts: e.target.checked })}
+            />
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-stone-800">Design project accounts</span>
+              <span className="mt-0.5 block text-xs text-stone-500">
+                Sees the contract value and payments of design projects, without changing them. On projects that also have execution or AMC, only the design side.
+              </span>
+            </span>
+          </label>
+        )}
         <PhoneWhatsAppFields
           phone={form.phone} whatsapp={form.whatsapp}
           onChange={(numbers) => set(numbers)}

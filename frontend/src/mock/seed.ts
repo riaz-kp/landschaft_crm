@@ -23,8 +23,8 @@ export const employees: Employee[] = [
   { id: 'e0', name: 'System Administrator', role: 'super_admin', department: 'Management', phone: '+91 90000 00000', email: 'admin@landschaft.in' },
   { id: 'e1', name: 'Ashfaq', role: 'ceo', designation: 'CEO & Founder; Operations Head', department: 'Management', phone: '+91 98470 11001', email: 'ashfaq@landschaft.in' },
   { id: 'e2', name: 'Anees', role: 'design_director', designation: 'Co-Founder & Design Director', department: 'Design', reportsTo: 'e1', phone: '+91 98470 11002', email: 'anees@landschaft.in' },
-  { id: 'e3', name: 'Sai Krishna', role: 'design_pm', designation: 'Design Project Manager', department: 'Design', reportsTo: 'e2', phone: '+91 98470 11003', email: 'saikrishna@landschaft.in' },
-  { id: 'e4', name: 'Musthafa', role: 'design_member', designation: 'Senior Designer', department: 'Design', reportsTo: 'e3', phone: '+91 98470 11004', email: 'musthafa@landschaft.in' },
+  { id: 'e3', name: 'Sai Krishna', role: 'design_pm', designation: 'Design Project Manager', department: 'Design', reportsTo: 'e2', phone: '+91 98470 11003', email: 'saikrishna@landschaft.in', designAccounts: true },
+  { id: 'e4', name: 'Musthafa', role: 'design_member', designation: 'Senior Designer', department: 'Design', reportsTo: 'e3', phone: '+91 98470 11004', email: 'musthafa@landschaft.in', designAccounts: true },
   { id: 'e5', name: 'Nihal', role: 'design_member', designation: 'Design Intern', department: 'Design', reportsTo: 'e3', phone: '+91 98470 11005', email: 'nihal@landschaft.in' },
   { id: 'e6', name: 'Thameem', role: 'execution_head', designation: 'Head of Execution & Maintenance', department: 'Execution', reportsTo: 'e1', phone: '+91 98470 11006', email: 'thameem@landschaft.in', responsibilities: ['Heads the AMC / Maintenance department as well as Execution'] },
   { id: 'e7', name: 'Jidhin', role: 'execution_pm', designation: 'Execution Project Manager', department: 'Execution', reportsTo: 'e6', phone: '+91 98470 11007', email: 'jidhin@landschaft.in' },
@@ -307,6 +307,8 @@ export const siteAssignments: SiteAssignment[] = [
   { foremanId: 'e12', projectId: 'p3' },
   { foremanId: 'e13', projectId: 'p8' },
   { foremanId: 'e13', projectId: 'p2' },
+  // Handed over: shows as Finished on his phone.
+  { foremanId: 'e13', projectId: 'p7' },
 ]
 
 export const tasks: Task[] = [

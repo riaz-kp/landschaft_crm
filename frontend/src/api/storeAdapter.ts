@@ -15,7 +15,7 @@ import { projectType } from '../domain/progress'
 import { describeSplit, holders, paymentSchedule, stepFor, withCollection, workflowFor, type CollectionRow, type ScheduleRow } from '../domain/workflow'
 import { CLIENT_DOCS } from '../domain/clientDocs'
 import { nextDocNumber } from '../domain/quotation'
-import { hasPermission } from '../domain/roles'
+import { moneyLevel } from '../domain/money'
 
 type WithId = { id: ID }
 
@@ -149,7 +149,7 @@ function notifyPaymentReceived(db: DbShape, project: Project, payment: Payment, 
     ...(stages.has('Execution') ? holders(db.employees, ['execution_head']) : []),
   ]
   const told = [...new Map(people.filter((e) => e.id !== by).map((e) => [e.id, e])).values()]
-  const seesMoney = (e: Employee) => hasPermission(db.settings.permissions, e.role, 'Accounts', 'view')
+  const seesMoney = (e: Employee) => moneyLevel(db.settings.permissions, e, project) === 'all'
   const withMoney = told.filter(seesMoney)
   const withoutMoney = told.filter((e) => !seesMoney(e))
 
@@ -631,6 +631,19 @@ export const adapter: Api = {
         report.reviewedAt = nowTime()
         report.reviewedBy = reviewerId
         report.reviewNote = note
+      })
+    },
+
+    remove(reportId, by) {
+      store.update((db) => {
+        const report = db.reports.find((r) => r.id === reportId)
+        if (!report) return
+        log(db, {
+          projectId: report.projectId, kind: 'project-edited', byId: by, title: 'Daily report deleted',
+          detail: `${nameOf(db, report.foremanId)}'s report of ${formatDate(report.date)}`,
+        })
+        db.issues = db.issues.filter((i) => i.reportId !== reportId)
+        removeFrom(db.reports, reportId)
       })
     },
   },

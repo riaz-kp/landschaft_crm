@@ -5,13 +5,16 @@ import type { Project } from '../../domain/types'
 import { useSort } from '../../components/SortControl'
 import { usePermissions } from '../../state/permissions'
 import { useSession } from '../../state/session'
-import { formatCurrency, formatDate } from '../../domain/format'
+import { formatDate } from '../../domain/format'
 import { PHASE_LABELS, TASK_STATUS_LABELS, type DesignPhaseKey } from '../../domain/types'
 import {
   PageHeader, Section, StatusBadge, Table, EmptyState, StatTile,
 } from '../../components/ui'
 import { ProgressCell } from '../../components/ProjectProgress'
 import { isConfirmed } from '../../domain/projectInfo'
+import { useTaskDrawer } from '../tasks/TaskForm'
+import { ContractValue } from '../projects/ContractValue'
+import { useMoney } from '../../state/money'
 
 const DESCRIPTIONS: Record<DesignPhaseKey, string> = {
   concept: 'Concept development across every project carrying the design module. Its payment is the advance.',
@@ -27,6 +30,8 @@ export function DesignPhasePage({ phase }: { phase: DesignPhaseKey }) {
   const { user } = useSession()
   const { can } = usePermissions()
   const editable = can('Design', 'edit')
+  const canSeeMoney = useMoney().some
+  const { openTask, drawer } = useTaskDrawer()
 
   const clientName = (id: string) => db.clients.find((c) => c.id === id)?.name ?? '—'
   const { sort, control: sortControl } = useSort<Project>('design-phase', [
@@ -63,7 +68,7 @@ export function DesignPhasePage({ phase }: { phase: DesignPhaseKey }) {
             hint="Phases are selected per project at creation."
           />
         ) : (
-          <Table head={['Project', 'Client', 'Value', 'Progress', 'Status']}>
+          <Table head={['Project', 'Client', ...(canSeeMoney ? ['Value'] : []), 'Progress', 'Status']}>
             {projects.map((project) => (
               <tr key={project.id} className="row-hover">
                 <td className="td">
@@ -73,7 +78,7 @@ export function DesignPhasePage({ phase }: { phase: DesignPhaseKey }) {
                   <span className="block text-xs text-stone-400">{project.code}</span>
                 </td>
                 <td className="td">{clientName(project.clientId)}</td>
-                <td className="td tabular-nums">{formatCurrency(project.value, true)}</td>
+                {canSeeMoney && <td className="td tabular-nums"><ContractValue project={project} /></td>}
                 <td className="td">
                   <ProgressCell
                     value={project.design[phase].progress}
@@ -88,14 +93,18 @@ export function DesignPhasePage({ phase }: { phase: DesignPhaseKey }) {
         )}
       </Section>
 
-      <Section title="Open Tasks in this Phase">
+      <Section title="Open Tasks in this Phase" description="Open a task to add its daily update, or change its status and progress.">
         {phaseTasks.length === 0 ? (
           <EmptyState title="No open tasks in this phase." />
         ) : (
           <Table head={['Task', 'Project', 'Assignee', 'Due', 'Status']}>
             {phaseTasks.map((task) => (
               <tr key={task.id} className="row-hover">
-                <td className="td font-medium text-stone-900">{task.title}</td>
+                <td className="td">
+                  <button type="button" onClick={() => openTask(task.id)} className="text-left font-medium text-stone-900 hover:text-brand-700" title="Open the task to add a daily update">
+                    {task.title}
+                  </button>
+                </td>
                 <td className="td">{db.projects.find((p) => p.id === task.projectId)?.name}</td>
                 <td className="td">{db.employees.find((e) => e.id === task.assigneeId)?.name}</td>
                 <td className="td tabular-nums">{formatDate(task.dueDate)}</td>
@@ -105,6 +114,7 @@ export function DesignPhasePage({ phase }: { phase: DesignPhaseKey }) {
           </Table>
         )}
       </Section>
+      {drawer}
     </div>
   )
 }

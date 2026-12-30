@@ -117,6 +117,11 @@ export interface Api {
     submit(reportId: ID, foremanId: ID): void
     approve(reportId: ID, reviewerId: ID, note?: string): void
     sendBack(reportId: ID, reviewerId: ID, note: string): void
+    /**
+     * Deletes a filed report with its photos and the issue alerts it raised,
+     * noting it in the project's history. Tasks made from its next-day plan stay.
+     */
+    remove(reportId: ID, by: ID): void
   }
   leads: Crud<Lead, Omit<Lead, 'id' | 'createdAt'>> & {
     /** Won confirms the lead's enquiry projects: they get its client (made then if needed) and appear in Projects. */
