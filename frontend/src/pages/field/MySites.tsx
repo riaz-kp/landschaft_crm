@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useDb } from '../../state/useDb'
 import { useSession } from '../../state/session'
-import { formatDateLong, today } from '../../domain/format'
+import { addDays, formatDateLong, today } from '../../domain/format'
 import { PHOTO_SESSIONS } from '../../domain/types'
 import { unreadRemarks } from '../../domain/chat'
 import { SiteName, StatusBadge } from '../../components/ui'
@@ -11,7 +11,11 @@ import { FieldCard } from '../../shells/FieldShell'
 import { SiteMap } from './SiteMap'
 import { SelfAttendanceCard } from '../../components/SelfAttendance'
 import { SiteTag } from '../../components/SiteTag'
-import { foremanSites, type SiteState } from '../../domain/sites'
+import { foremanSites, type ForemanSite, type SiteState } from '../../domain/sites'
+
+/** "Thu 31" */
+const dayLabel = (iso: string) =>
+  `${new Date(iso + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short' })} ${Number(iso.slice(8))}`
 
 /**
  * Step one of the foreman flow: MY SITES → SELECT SITE → DAILY WORK REPORT.
@@ -25,7 +29,9 @@ export function MySites() {
   const [tab, setTab] = useState<SiteState>('Live')
 
   const mine = foremanSites(db.siteAssignments, db.projects, user.id)
-  const live = mine.filter((s) => s.state === 'Live')
+  // Where they are planned today comes first.
+  const isToday = (s: ForemanSite) => s.state === 'Live' && s.days.includes(today())
+  const live = mine.filter((s) => s.state === 'Live').sort((a, b) => Number(isToday(b)) - Number(isToday(a)))
   const finished = mine.filter((s) => s.state === 'Finished')
   // The choice only shows once there is a finished site, so it is ignored without one.
   const showing: SiteState = finished.length ? tab : 'Live'
@@ -58,12 +64,14 @@ export function MySites() {
           const site = entry.project
           // Nothing more to report on a finished site: its remarks and map stay open.
           const reporting = entry.state === 'Live'
+          const plannedToday = isToday(entry)
+          const ahead = reporting ? entry.days.filter((d) => d > today() && d <= addDays(today(), 7)) : []
           const report = db.reports.find(
             (r) => r.projectId === site.id && r.foremanId === user.id && r.date === today(),
           )
           const unread = unreadRemarks(db.projectMessages, db.chatReads, user.id, site.id)
           return (
-            <div key={site.id} className="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-card">
+            <div key={site.id} className={`overflow-hidden rounded-2xl border bg-white shadow-card ${plannedToday ? 'border-amber-400 ring-1 ring-amber-400' : 'border-stone-200'}`}>
               <button onClick={() => navigate(`/field/report/${site.id}`)} disabled={!reporting} className="block w-full p-4 text-left">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -71,7 +79,17 @@ export function MySites() {
                       <SiteName name={site.siteLocation} />
                     </p>
                     <p className="mt-0.5 truncate text-sm text-stone-500">{site.name}</p>
-                    <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-medium text-stone-400"><SiteTag site={entry} /> {site.code}</p>
+                    <p className="mt-2 flex flex-wrap items-center gap-2 text-xs font-medium text-stone-400">
+                      {plannedToday && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-400 px-2 py-0.5 text-xs font-bold text-amber-950">
+                          <Icon name="pin" className="h-3 w-3" /> Today
+                        </span>
+                      )}
+                      <SiteTag site={entry} /> {site.code}
+                    </p>
+                    {ahead.length > 0 && (
+                      <p className="mt-2 text-xs text-stone-500">Next here: {ahead.map(dayLabel).join(', ')}</p>
+                    )}
                   </div>
                   {reporting && <div className="flex shrink-0 flex-col items-end gap-2">
                     {report ? (

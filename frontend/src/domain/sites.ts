@@ -12,13 +12,19 @@ export function siteState(project: Pick<Project, 'status'>, assignment?: Pick<Si
   return project.status === 'Completed' && !assignment?.amc ? 'Finished' : 'Live'
 }
 
-export interface ForemanSite { project: Project; amc: boolean; state: SiteState }
+export interface ForemanSite {
+  project: Project
+  amc: boolean
+  state: SiteState
+  /** The days they are planned there, earliest first. */
+  days: string[]
+}
 
 /** A foreman's sites, live ones first. */
 export function foremanSites(assignments: SiteAssignment[], projects: Project[], foremanId: string): ForemanSite[] {
   const sites = assignments.filter((a) => a.foremanId === foremanId).flatMap((a) => {
     const project = projects.find((p) => p.id === a.projectId)
-    return project ? [{ project, amc: Boolean(a.amc), state: siteState(project, a) }] : []
+    return project ? [{ project, amc: Boolean(a.amc), state: siteState(project, a), days: a.days ?? [] }] : []
   })
   return sites.sort((a, b) => (a.state === b.state ? a.project.name.localeCompare(b.project.name) : a.state === 'Live' ? -1 : 1))
 }

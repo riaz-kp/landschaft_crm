@@ -105,6 +105,8 @@ export interface Api {
      */
     setWorkflowStep(projectId: ID, step: WorkflowStepKey, done: boolean, by: ID): void
     /** Puts these foremen on the site — it appears under My Sites on their phones — and takes the rest off. */
+    /** Plans a foreman on a site for one day, or takes that day off. Puts them on the site if they are not on it yet. */
+    planForemanDay(foremanId: ID, projectId: ID, date: string, on: boolean): void
     setForemen(projectId: ID, foremanIds: ID[]): void
   }
   reports: {

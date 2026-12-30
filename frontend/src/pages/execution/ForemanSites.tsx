@@ -3,13 +3,15 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import { useDb } from '../../state/useDb'
 import { usePermissions } from '../../state/permissions'
+import { addDays, formatDateLong, today } from '../../domain/format'
 import { isConfirmed } from '../../domain/projectInfo'
-import { foremanSites, type SiteState } from '../../domain/sites'
+import { foremanSites, type ForemanSite, type SiteState } from '../../domain/sites'
 import type { Employee, ID } from '../../domain/types'
 import { Avatar, EmptyState, PageHeader, Pills, Section, SiteName } from '../../components/ui'
 import { Icon } from '../../components/Icon'
 import { SearchSelect } from '../../components/SearchSelect'
 import { SiteTag } from '../../components/SiteTag'
+import { WeekPicker, weekOf } from '../../components/WeekPicker'
 import { projectOptions } from '../../components/pickerOptions'
 
 type Filter = SiteState | 'All'
@@ -19,6 +21,8 @@ export function ForemanSites() {
   const db = useDb()
   const { can } = usePermissions()
   const [filter, setFilter] = useState<Filter>('Live')
+  const [week, setWeek] = useState(() => weekOf(today()))
+  const days = Array.from({ length: 7 }, (_, i) => addDays(week.from, i))
   const canAllocate = can('Projects', 'edit') || can('Execution', 'edit') || can('Daily Reports', 'edit')
 
   const foremen = db.employees.filter((e) => e.role === 'foreman').sort((a, b) => a.name.localeCompare(b.name))
@@ -30,7 +34,7 @@ export function ForemanSites() {
     <div>
       <PageHeader
         title="Foremen & Sites"
-        subtitle="Allocate sites to each foreman. They see them under My Sites on their phone, tagged Live or Finished, and file the daily report there. A site is finished once its project is marked Completed."
+        subtitle="Allocate sites to each foreman, then tap the days they are on each site, for this week or weeks ahead. On the day, the site is flagged Today and comes first under My Sites on their phone. A site is finished once its project is marked Completed."
       />
 
       {unmanned.length > 0 && (
@@ -45,7 +49,8 @@ export function ForemanSites() {
         </div>
       )}
 
-      <div className="mb-4">
+      <div className="mb-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+        <WeekPicker week={week} onChange={setWeek} ahead />
         <Pills<Filter>
           active={filter}
           onChange={setFilter}
@@ -61,14 +66,14 @@ export function ForemanSites() {
         <Section><EmptyState title="No foremen yet." hint="Add them under Employees with the Foreman role." /></Section>
       ) : (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          {foremen.map((foreman) => <ForemanCard key={foreman.id} foreman={foreman} filter={filter} canAllocate={canAllocate} />)}
+          {foremen.map((foreman) => <ForemanCard key={foreman.id} foreman={foreman} filter={filter} days={days} canAllocate={canAllocate} />)}
         </div>
       )}
     </div>
   )
 }
 
-function ForemanCard({ foreman, filter, canAllocate }: { foreman: Employee; filter: Filter; canAllocate: boolean }) {
+function ForemanCard({ foreman, filter, days, canAllocate }: { foreman: Employee; filter: Filter; days: string[]; canAllocate: boolean }) {
   const db = useDb()
   const sites = foremanSites(db.siteAssignments, db.projects, foreman.id)
   const shown = sites.filter((s) => filter === 'All' || s.state === filter)
@@ -95,7 +100,8 @@ function ForemanCard({ foreman, filter, canAllocate }: { foreman: Employee; filt
       ) : (
         <ul className="divide-y divide-stone-100">
           {shown.map((site) => (
-            <li key={site.project.id} className="flex items-center gap-3 px-4 py-2.5">
+            <li key={site.project.id} className="px-4 py-3">
+              <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <Link to={`/projects/${site.project.id}?tab=reports`} className="block truncate text-sm font-medium text-stone-900 hover:text-brand-700">{site.project.name}</Link>
                 <p className="truncate text-xs text-stone-500"><span className="font-mono">{site.project.code}</span> · <SiteName name={site.project.siteLocation} /></p>
@@ -115,6 +121,8 @@ function ForemanCard({ foreman, filter, canAllocate }: { foreman: Employee; filt
                   <Icon name="x" className="h-4 w-4" />
                 </button>
               ))}
+              </div>
+              {site.state === 'Live' && <DayStrip site={site} foreman={foreman} days={days} canAllocate={canAllocate} />}
             </li>
           ))}
         </ul>
@@ -131,6 +139,35 @@ function ForemanCard({ foreman, filter, canAllocate }: { foreman: Employee; filt
           />
         </div>
       )}
+    </div>
+  )
+}
+
+/** The week as seven buttons: tap a day to plan the foreman on this site, tap again to take it off. Days gone by only show. */
+function DayStrip({ site, foreman, days, canAllocate }: { site: ForemanSite; foreman: Employee; days: string[]; canAllocate: boolean }) {
+  return (
+    <div className="mt-2.5 grid grid-cols-7 gap-1" role="group" aria-label={`Days ${foreman.name} is at ${site.project.name}`}>
+      {days.map((day) => {
+        const on = site.days.includes(day)
+        const isToday = day === today()
+        const past = day < today()
+        return (
+          <button
+            key={day} type="button" aria-pressed={on} disabled={past || !canAllocate}
+            onClick={() => api.projects.planForemanDay(foreman.id, site.project.id, day, !on)}
+            aria-label={`${formatDateLong(day)}${isToday ? ', today' : ''}`}
+            title={past ? 'This day has passed' : on ? 'Planned — tap to take off' : 'Tap to plan this day'}
+            className={`rounded-lg border py-1 text-center leading-tight transition ${
+              on ? 'border-brand-600 bg-brand-600 text-white' : 'border-stone-200 bg-white text-stone-600'
+            } ${isToday ? 'ring-2 ring-amber-400 ring-offset-1' : ''} ${
+              past ? 'opacity-45' : canAllocate ? (on ? 'hover:bg-brand-700' : 'hover:border-brand-400 hover:bg-brand-50') : ''
+            }`}
+          >
+            <span className="block text-[11px] font-medium opacity-80">{new Date(day + 'T00:00:00').toLocaleDateString('en-IN', { weekday: 'short' })}</span>
+            <span className="block text-sm font-semibold tabular-nums">{Number(day.slice(8))}</span>
+          </button>
+        )
+      })}
     </div>
   )
 }

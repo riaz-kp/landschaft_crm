@@ -510,6 +510,12 @@ export interface SiteAssignment {
    * assigned to the site by hand is never flagged, so stays.
    */
   amc?: boolean
+  /**
+   * The days (YYYY-MM-DD) they are planned to be on this site, set week by week
+   * in Daily Reports → Foremen & Sites. The site shows "Today" in their field
+   * app on those days; they can still report on it on any other.
+   */
+  days?: string[]
 }
 
 // ---------------------------------------------------------------- tasks

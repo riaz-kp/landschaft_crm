@@ -313,8 +313,12 @@ function syncAmcForemen(db: DbShape, projectId: ID) {
   const onTeam = amcForemen(db, projectId)
   const here = db.siteAssignments.filter((a) => a.projectId === projectId)
   const add = [...onTeam].filter((id) => !here.some((a) => a.foremanId === id))
-  const drop = here.filter((a) => a.amc && !onTeam.has(a.foremanId))
-  if (!add.length && !drop.length) return
+  const leaving = here.filter((a) => a.amc && !onTeam.has(a.foremanId))
+  // Someone planned on the site from today on stays, now as a foreman put there by hand.
+  const planned = leaving.filter((a) => a.days?.some((d) => d >= today()))
+  const drop = leaving.filter((a) => !planned.includes(a))
+  if (!add.length && !leaving.length) return
+  for (const a of planned) delete a.amc
   db.siteAssignments = [
     ...db.siteAssignments.filter((a) => !drop.includes(a)),
     ...add.map((foremanId) => ({ foremanId, projectId, amc: true })),
@@ -482,12 +486,25 @@ export const adapter: Api = {
 
     setForemen(projectId, foremanIds) {
       store.update((db) => {
-        // Those there for the AMC keep that mark, so they still go when they leave its team.
-        const viaAmc = new Set(db.siteAssignments.filter((a) => a.projectId === projectId && a.amc).map((a) => a.foremanId))
+        // Those already there keep their planned days, and the AMC mark, so they still go when they leave its team.
+        const here = new Map(db.siteAssignments.filter((a) => a.projectId === projectId).map((a) => [a.foremanId, a]))
         db.siteAssignments = [
           ...db.siteAssignments.filter((a) => a.projectId !== projectId),
-          ...[...new Set(foremanIds)].map((foremanId) => (viaAmc.has(foremanId) ? { foremanId, projectId, amc: true } : { foremanId, projectId })),
+          ...[...new Set(foremanIds)].map((foremanId) => here.get(foremanId) ?? { foremanId, projectId }),
         ]
+      })
+    },
+
+    planForemanDay(foremanId, projectId, date, on) {
+      store.update((db) => {
+        let assignment = db.siteAssignments.find((a) => a.foremanId === foremanId && a.projectId === projectId)
+        if (!assignment) {
+          if (!on) return
+          assignment = { foremanId, projectId }
+          db.siteAssignments.push(assignment)
+        }
+        const others = (assignment.days ?? []).filter((d) => d !== date)
+        assignment.days = on ? [...others, date].sort() : others
       })
     },
 
